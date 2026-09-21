@@ -31,8 +31,9 @@ Repository: https://github.com/saidineshsankarapu6-hub/citadel
 17. [Deployment](#17-deployment)
 18. [Demo scenarios](#18-demo-scenarios)
 19. [Testing and results](#19-testing-and-results)
-20. [Limitations and future work](#20-limitations-and-future-work)
-21. [Codebase reference](#21-codebase-reference)
+20. [How we built it](#20-how-we-built-it)
+21. [Limitations and future work](#21-limitations-and-future-work)
+22. [Codebase reference](#22-codebase-reference)
 
 ---
 
@@ -215,6 +216,20 @@ compatible inference server serving open-weight models, without changes.
 4. visual language in the goal,
 5. otherwise the reasoning engine.
 
+### Engine reliability
+
+The model layer and agent loop handle the ways model calls go wrong:
+
+| Situation | Handling |
+|---|---|
+| The engine writes its private reasoning into the answer (`<think>` blocks) | stripped before anything is shown or saved |
+| Tool-call arguments come back as malformed JSON | history is rebuilt from the workbench's own parse, and the agent is asked to retry that call |
+| Large file bodies inside tool calls break requests | code is never passed through tool calls: the agent sends only file paths and specs, and each file is generated separately |
+| Conversation grows past the context window | file bodies already written are replaced with a short stub in the history |
+| The engine is rate-limited | the call is retried with back-off (honouring `Retry-After`) before an error is reported |
+| The engine is unreachable or returns an error | a plain message is shown; engine details are scrubbed |
+| "Overdue", "before", "after" questions | today's date is given in every prompt, and data tools compute date comparisons in code |
+
 ---
 
 ## 6. How a request flows
@@ -361,6 +376,24 @@ Every generated application goes through `run_check`:
 
 Anything else is reported back to the agent to fix. Code that still fails is
 delivered with a warning and **no preview**.
+
+### Code-generation rules
+
+Every file the agent writes follows the same rules:
+- **Browser app by default.** "Create an app / tool / calculator" becomes a
+  web app (HTML, CSS, JavaScript) that runs in the preview, unless the user
+  names another language, e.g. "in Python" gives a `.py` file.
+- **Complete and working.** No placeholders such as "rest of code here"; a
+  calculator must have a display and a full keypad in a 4-column grid.
+- **No comments or docstrings** unless the user asks for them.
+- **Normal formatting.** Standard indentation and line breaks, never minified.
+- **Consistent across files.** Files are generated in order (HTML, then CSS,
+  then JavaScript), each seeing the ones before it, so IDs, classes and
+  function names match.
+- **Nothing from the internet.** No CDNs, web fonts or remote images; every
+  generated app works offline.
+- **No dynamic code execution.** No `eval()`, `new Function()` or `innerHTML`
+  with user input.
 
 ---
 
@@ -553,7 +586,35 @@ event confirming no engine or credential detail reaches the browser.
 
 ---
 
-## 20. Limitations and future work
+## 20. How we built it
+
+Citadel was built in iterations. Each round was tested end to end, and every
+problem found went back into the design.
+
+| # | Stage | What was built | Problems found and fixed |
+|---|---|---|---|
+| 1 | **Core workbench** | FastAPI server, agent loop, 5 sector profiles, single-page UI, SSE timeline | — |
+| 2 | **Agentic platform** | Goal → Agent designer, permission cards, approval gate, sandbox, Control Center, audit trail | Build agents were not granted the preview tool, so the approval gate never fired |
+| 3 | **Model layer** | Capability tiers, text/vision routing, engine details kept off the browser | Routing scanned every workspace file, so an unrelated image pushed text tasks onto the vision engine; now scoped to the agent's own files and tools |
+| 4 | **Robust code generation** | File-list scaffolding, dependency-ordered generation | Large HTML inside tool-call JSON broke requests; code no longer travels through tool calls |
+| 5 | **Structured results** | Fixed result schema, findings with evidence, metrics, tables | Free-form answers varied every run |
+| 6 | **Organization isolation** | Per-organization workspaces, tool ceilings, workflows, colours, sessions | Switching organization kept the previous organization's files and results |
+| 7 | **Exactly the requested output** | Output planner, answer / summary / table / findings / document / code / fix modes | Every task was padded with metrics, next steps and reports nobody asked for |
+| 8 | **File editing** | Explicit table operations, DOCX and text editing, downloads | Agents could not edit files at all; numbers turned into `-1800.0` |
+| 9 | **Work types** | Documents, Data, Images, Code, Multimodal, Anything; server-side scope | — |
+| 10 | **"Others" and images everywhere** | General-purpose organization; vision for every organization; general-knowledge answers | "Explain…" was treated as a summary; "action items" wrongly produced recommendations; yes/no questions produced findings |
+| 11 | **Verification** | Wiring checks, sandboxed click test, visibility and layout checks, automatic repair | Generated calculators with no JavaScript, numbers hidden in a closed dialog, `eval()`, a keypad in one column, and a parser that froze the browser |
+| 12 | **Security hardening** | Node permission-model sandbox, isolated preview origin, sanitized output, optional password | Generated code was able to run with full access during testing; now locked down and verified against a malicious app |
+| 13 | **Deployment** | Bundled UI assets, Docker image, Render blueprint, demo-data seeding, secrets in the environment | Personal files in the workspace were excluded from the repository; engine defaults were removed from the code |
+
+An on-device engine for fully offline operation was also prototyped. On the
+available hardware (6 GB RAM, no GPU) it was too slow and memory-constrained
+for a reliable demo, so it was removed from this submission and is listed
+under future work.
+
+---
+
+## 21. Limitations and future work
 
 **Current limitations**
 - The free hosting plan sleeps when idle and resets uploaded files on each
@@ -573,7 +634,7 @@ event confirming no engine or credential detail reaches the browser.
 
 ---
 
-## 21. Codebase reference
+## 22. Codebase reference
 
 | File | Lines | Contents |
 |---|---|---|
