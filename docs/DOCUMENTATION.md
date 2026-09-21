@@ -15,25 +15,26 @@ Repository: https://github.com/saidineshsankarapu6-hub/citadel
 1. [Overview](#1-overview)
 2. [The problem](#2-the-problem)
 3. [Our solution](#3-our-solution)
-4. [Key features](#4-key-features)
-5. [System architecture](#5-system-architecture)
-6. [How a request flows](#6-how-a-request-flows)
-7. [Organizations and work types](#7-organizations-and-work-types)
-8. [The agent toolset](#8-the-agent-toolset)
-9. [Output planning: exactly what was asked](#9-output-planning-exactly-what-was-asked)
-10. [Verification and automatic repair](#10-verification-and-automatic-repair)
-11. [File editing engine](#11-file-editing-engine)
-12. [Security model](#12-security-model)
-13. [User interface](#13-user-interface)
-14. [API reference](#14-api-reference)
-15. [Data and storage](#15-data-and-storage)
-16. [Configuration](#16-configuration)
-17. [Deployment](#17-deployment)
-18. [Demo scenarios](#18-demo-scenarios)
-19. [Testing and results](#19-testing-and-results)
-20. [How we built it](#20-how-we-built-it)
-21. [Limitations and future work](#21-limitations-and-future-work)
-22. [Codebase reference](#22-codebase-reference)
+4. [Walkthrough](#4-walkthrough)
+5. [Key features](#5-key-features)
+6. [System architecture](#6-system-architecture)
+7. [How a request flows](#7-how-a-request-flows)
+8. [Organizations and work types](#8-organizations-and-work-types)
+9. [The agent toolset](#9-the-agent-toolset)
+10. [Output planning: exactly what was asked](#10-output-planning-exactly-what-was-asked)
+11. [Verification and automatic repair](#11-verification-and-automatic-repair)
+12. [File editing engine](#12-file-editing-engine)
+13. [Security model](#13-security-model)
+14. [User interface](#14-user-interface)
+15. [API reference](#15-api-reference)
+16. [Data and storage](#16-data-and-storage)
+17. [Configuration](#17-configuration)
+18. [Deployment](#18-deployment)
+19. [Demo scenarios](#19-demo-scenarios)
+20. [Testing and results](#20-testing-and-results)
+21. [How we built it](#21-how-we-built-it)
+22. [Limitations and future work](#22-limitations-and-future-work)
+23. [Codebase reference](#23-codebase-reference)
 
 ---
 
@@ -107,7 +108,65 @@ chat window:
 
 ---
 
-## 4. Key features
+## 4. Walkthrough
+
+One task from start to finish: building a calculator in the IT / Software
+organization.
+
+### Step 1 · Choose the organization
+
+![The organization sidebar](images/organizations.png)
+
+*The six organizations. Each has its own colour, isolated workspace
+and status (✓ means its last run completed). Below, the workspace lists only
+the files that belong to the chosen work type, with the accepted file types
+on the upload area.*
+
+### Step 2 · Choose the type of data
+
+![Work types in IT / Software](images/work-types-it.png)
+
+*Step 2 in IT / Software: Code, Documents, Data and Images. Each
+card shows exactly which file types the agent will be allowed to work on.*
+
+![Work types in Financial Services](images/work-types-financial.png)
+
+*The same step in Financial Services. Code is shown as unavailable,
+with a shortcut to IT / Software, because coding exists only in IT and Others.
+Uploads stay locked until a work type is chosen.*
+
+### Step 3 · Give a goal
+
+![Workflow, tools and goal](images/goal-and-workflow.png)
+
+*The organization banner shows the work type's workflow (all six
+stages completed after this run: Plan → Write / fix code → Verify → Human
+approval → Preview → Result) and the tools the work type permits. Tools marked
+**gated** need human approval. Suggested goals are specific to the
+organization and work type.*
+
+### Step 4 · Review the agent before it runs
+
+![The proposed agent](images/agent-card.png)
+
+*The proposed agent: its objective, the **exact output** it will
+deliver ("Code only · live preview"), the files it may use, the tools it is
+granted, the capabilities it is denied, and its execution plan. Nothing runs
+until **Deploy Agent** is pressed.*
+
+### Step 5 · Watch it work
+
+![Run: timeline, preview and code](images/run-preview-timeline.png)
+
+*The run. The activity timeline records every step with a timestamp:
+verification passed, the agent **waited for human approval** before serving
+the preview, and the calculator is live in the isolated sandbox preview
+(8 + 6 = 14). Below, the generated code is shown file by file with Copy and
+Download. The whole task took 13.3 seconds.*
+
+---
+
+## 5. Key features
 
 **Workbench and agents**
 - **Goal → Agent designer.** Converts a plain-language goal into an agent
@@ -154,7 +213,7 @@ chat window:
 
 ---
 
-## 5. System architecture
+## 6. System architecture
 
 ```
 ┌──────────────────────────────── Browser (static/index.html) ───────────────────────────────┐
@@ -205,7 +264,7 @@ Everything in Citadel asks for a **capability tier**, never a concrete model:
 | `vision` | Citadel Vision Engine v1 | photographs, scans, diagrams, drawings |
 
 The endpoint and the model behind each tier are configured in the
-environment (see [Configuration](#16-configuration)). Because the layer speaks
+environment (see [Configuration](#17-configuration)). Because the layer speaks
 the widely used OpenAI-compatible protocol, the same code runs against any
 compatible inference server serving open-weight models, without changes.
 
@@ -232,7 +291,7 @@ The model layer and agent loop handle the ways model calls go wrong:
 
 ---
 
-## 6. How a request flows
+## 7. How a request flows
 
 ```
  1. Operator picks organization + work type, types a goal
@@ -258,13 +317,15 @@ The model layer and agent loop handle the ways model calls go wrong:
  6. Timeline, result and preview update live; every step written to the audit log
 ```
 
+The [Walkthrough](#4-walkthrough) screenshots show these steps in the UI: the goal, the agent card, and the run.
+
 **Live timeline events**: `run_start`, `route`, `thinking`, `plan`,
 `tool_start`, `tool_end`, `denied`, `approval_required`, `approval_result`,
 `preview`, `synthesizing`, `output`, `answer`, `done`, `error`.
 
 ---
 
-## 7. Organizations and work types
+## 8. Organizations and work types
 
 ### Organizations
 
@@ -303,9 +364,12 @@ Each work type has its own **workflow strip** (for example
 *Find files → Read documents → Edit file → Result*). A stage lights up only
 when its tool actually runs; unused stages end as "skipped".
 
+The [Walkthrough](#4-walkthrough) shows the work-type choice in IT / Software and in
+Financial Services, and a completed workflow strip.
+
 ---
 
-## 8. The agent toolset
+## 9. The agent toolset
 
 | Tool | Risk | What it does |
 |---|---|---|
@@ -327,7 +391,7 @@ type's tool list at run time, so a tampered request cannot widen them.
 
 ---
 
-## 9. Output planning: exactly what was asked
+## 10. Output planning: exactly what was asked
 
 Before an agent runs, the **output planner** reads the goal and fixes the
 deliverable. The agent card shows it ("Output: Summary + Findings") and the
@@ -352,7 +416,7 @@ recommendations; yes/no questions get an answer, not a findings list.
 
 ---
 
-## 10. Verification and automatic repair
+## 11. Verification and automatic repair
 
 Every generated application goes through `run_check`:
 
@@ -377,6 +441,9 @@ Every generated application goes through `run_check`:
 Anything else is reported back to the agent to fix. Code that still fails is
 delivered with a warning and **no preview**.
 
+The run screenshot in the [Walkthrough](#4-walkthrough) shows a verified build: verification
+passed, then human approval, then the live preview.
+
 ### Code-generation rules
 
 Every file the agent writes follows the same rules:
@@ -397,7 +464,7 @@ Every file the agent writes follows the same rules:
 
 ---
 
-## 11. File editing engine
+## 12. File editing engine
 
 `editor.py` never overwrites the original; it writes an edited copy beside it.
 
@@ -419,7 +486,7 @@ DOCX or text version.
 
 ---
 
-## 12. Security model
+## 13. Security model
 
 | Layer | Protection |
 |---|---|
@@ -438,7 +505,7 @@ DOCX or text version.
 
 ---
 
-## 13. User interface
+## 14. User interface
 
 | Area | Purpose |
 |---|---|
@@ -459,9 +526,11 @@ DOCX or text version.
 Each organization has its own colour, and each organization + work type keeps
 its own session (goal, agent, timeline, result) when the user switches.
 
+The [Walkthrough](#4-walkthrough) shows each of these areas in a screenshot.
+
 ---
 
-## 14. API reference
+## 15. API reference
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -483,7 +552,7 @@ its own session (goal, agent, timeline, result) when the user switches.
 
 ---
 
-## 15. Data and storage
+## 16. Data and storage
 
 ```
 storage/
@@ -504,7 +573,7 @@ data and a whiteboard photo.
 
 ---
 
-## 16. Configuration
+## 17. Configuration
 
 All settings come from the environment (`.env` locally; secret environment
 variables when deployed). A template is provided in `.env.example`.
@@ -520,7 +589,7 @@ variables when deployed). A template is provided in `.env.example`.
 
 ---
 
-## 17. Deployment
+## 18. Deployment
 
 ### Local
 
@@ -548,7 +617,7 @@ Every push to `main` redeploys.
 
 ---
 
-## 18. Demo scenarios
+## 19. Demo scenarios
 
 | Organization / work type | Goal | What it shows |
 |---|---|---|
@@ -563,7 +632,7 @@ Every push to `main` redeploys.
 
 ---
 
-## 19. Testing and results
+## 20. Testing and results
 
 **End-to-end regression (live server): 20 / 20 checks passed**, covering:
 all six organizations and work types; Code limited to IT and Others;
@@ -586,7 +655,7 @@ event confirming no engine or credential detail reaches the browser.
 
 ---
 
-## 20. How we built it
+## 21. How we built it
 
 Citadel was built in iterations. Each round was tested end to end, and every
 problem found went back into the design.
@@ -614,7 +683,7 @@ under future work.
 
 ---
 
-## 21. Limitations and future work
+## 22. Limitations and future work
 
 **Current limitations**
 - The free hosting plan sleeps when idle and resets uploaded files on each
@@ -634,7 +703,7 @@ under future work.
 
 ---
 
-## 22. Codebase reference
+## 23. Codebase reference
 
 | File | Lines | Contents |
 |---|---|---|
