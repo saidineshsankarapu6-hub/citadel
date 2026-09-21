@@ -4,15 +4,41 @@ An agentic AI workbench that works on an organization's confidential files on
 its own machines. It uses open-weight multimodal models, and every action is
 permission-checked, human-approved where risky, and audited.
 
-## Run
+## Run on this machine
 
 ```
+copy .env.example .env        # then fill in the values
 pip install -r requirements.txt
-powershell -ExecutionPolicy Bypass -File local_engine\setup.ps1   # once: on-premise engines
+powershell -ExecutionPolicy Bypass -File local_engine\setup.ps1   # once: offline engines
 python -m uvicorn app:app --port 8000
 ```
 
 Open http://localhost:8000.
+
+## Deploy on a server (both engines)
+
+Any Linux server or VM with at least 8 GB RAM and Docker: an organization's own
+server, or a cloud VM.
+
+```
+git clone <this repository> citadel && cd citadel
+cp .env.example .env          # fill in the values; add CITADEL_PASSWORD=<choose one>
+docker compose up -d --build
+```
+
+The first start downloads the offline engines (about 6 GB), which takes a while.
+The workbench is then on port 8000. `docker compose logs -f` shows progress.
+
+- **Password.** Set `CITADEL_PASSWORD` in `.env` on any server others can
+  reach. The browser then asks for it once (any username).
+- **Engines.** While the server is online, the primary engine does the work.
+  The offline engines take over when the server has no internet connection.
+- **Data** is kept in the `citadel-data` volume and the engines in
+  `ollama-models`, so both survive restarts and upgrades.
+
+To serve only on your local network (e.g. to judges' phones on the same Wi-Fi),
+run `python -m uvicorn app:app --host 0.0.0.0 --port 8000` and open
+`http://<this laptop's IP>:8000` on the other device.
 
 ## How it works
 

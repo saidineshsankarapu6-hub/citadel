@@ -6,11 +6,14 @@ Open: http://localhost:8000
 """
 from __future__ import annotations
 
+import base64
 import json
+import os
+import secrets
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -20,6 +23,28 @@ from sectors import (WORK_TYPES, ext_allowed, sector_key, sector_list, work_exte
                      work_type_key)
 
 app = FastAPI(title="Citadel — Sovereign AI Workbench")
+
+# Optional password for servers reachable by others. When CITADEL_PASSWORD is
+# set, every page and API call needs it (the browser asks once; any username).
+PASSWORD = os.getenv("CITADEL_PASSWORD", "")
+
+
+@app.middleware("http")
+async def require_password(request, call_next):
+    if PASSWORD:
+        ok = False
+        header = request.headers.get("authorization", "")
+        if header.lower().startswith("basic "):
+            try:
+                _, _, given = base64.b64decode(header[6:]).decode("utf-8").partition(":")
+                ok = secrets.compare_digest(given, PASSWORD)
+            except (ValueError, UnicodeDecodeError):
+                ok = False
+        if not ok:
+            return Response(status_code=401,
+                            headers={"WWW-Authenticate": 'Basic realm="Citadel"'})
+    return await call_next(request)
+
 
 ROOT = Path(__file__).parent
 STATIC = ROOT / "static"
@@ -174,9 +199,9 @@ async def models_health():
     for rt in models.RUNTIMES:
         for tier in models.ENGINES:
             entry = {"runtime": models.RUNTIME_LABEL[rt], "engine": models.public_name(tier)}
-            if rt == "local" and status["active"] == "hosted":
-                # Never load the on-premise engine while the hosted one is working.
-                entry["status"] = ("STANDBY (used only offline or if the hosted engine fails)"
+            if rt == "local" and status["active"] == "ready":
+                # Never load the offline engine while the primary one is working.
+                entry["status"] = ("STANDBY (used only when offline)"
                                    if status["on_premise_ready"] else "NOT INSTALLED")
                 out.append(entry)
                 continue
