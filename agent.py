@@ -7,8 +7,7 @@ The execution loop:
          -> execute locally -> feed result back -> ... -> verify -> audit
 
 The LLM supplies reasoning only. Every tool runs on this machine against local
-files. Which runtime serves each call (hosted while online, on-premise while
-offline, each covering for the other) is decided in models.py.
+files. The engine behind each call is configured in models.py.
 """
 from __future__ import annotations
 
@@ -188,10 +187,6 @@ async def _call(rt: str, messages: list, tools: list | None, tier: str,
                 temperature: float, json_mode: bool) -> dict:
     cfg = models.RUNTIMES[rt]
     model = models.resolve(rt, tier)
-    if rt == "local":
-        model, blocked = await models.prepare_local(tier)
-        if blocked:
-            raise _Unavailable(blocked, tier_only=True)
     payload: dict = {
         "model": model,
         "messages": messages,
@@ -253,10 +248,8 @@ async def _call(rt: str, messages: list, tools: list | None, tier: str,
 async def llm(messages: list, tools: list | None = None, tier: str = "reasoning",
               temperature: float = 0.2, json_mode: bool = False) -> dict:
     """
-    Call the engine bound to `tier` on whichever runtime is available: the
-    hosted engine while online, the on-premise engine while offline, and each
-    takes over automatically when the other fails. The caller never names a
-    model or a runtime.
+    Call the engine bound to `tier`. Rate limits are retried inside _call.
+    The caller never names a model or an endpoint.
     """
     failed: list[tuple[str, str]] = []
     for rt in await models.route(tier):
@@ -268,8 +261,6 @@ async def llm(messages: list, tools: list | None = None, tier: str = "reasoning"
             failed.append((rt, str(exc)))
             continue
         models.mark(rt, True)
-        if rt == "hosted":
-            await models.release_local()     # on-premise engines stay unloaded while online
         trace = _RUN_TRACE.get()
         if trace is not None:
             trace.append({"runtime": rt, "tier": tier, "failed": failed})
@@ -281,12 +272,8 @@ async def llm(messages: list, tools: list | None = None, tier: str = "reasoning"
                 msg["content"] = _strip_reasoning(msg["content"])
         return data
 
-    local_reason = next((why for rt, why in failed if rt == "local"), None)
-    if local_reason:
-        raise LLMError(f"The on-premise engine could not run this request: {local_reason}.")
     if failed:
-        raise LLMError("There is no internet connection and the on-premise engine is not "
-                       "available on this machine.")
+        raise LLMError("The engine is not reachable right now. Please try again in a moment.")
     raise LLMError("No inference engine is configured.")
 
 
@@ -633,9 +620,9 @@ _SCRIPT_RE = re.compile(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", re.S | re
 _UNSAFE_RE = re.compile(r"(?<![.\w])(eval|exec)\s*\(|\bnew\s+Function\s*\(")
 
 
-# Small offline engines keep writing calculators with eval() however they are
-# told. When eval() is the only problem, it is replaced with this arithmetic
-# evaluator, which can only compute numbers and cannot run code.
+# Engines often write calculators with eval() however they are told not to.
+# It is replaced with this arithmetic evaluator, which can only compute
+# numbers and cannot run code.
 _SAFE_EVAL_JS = """
 function safeEval(input) {
     const s = String(input).replace(/\\u00d7/g, '*').replace(/\\u00f7/g, '/').replace(/\\s+/g, '');
@@ -703,59 +690,6 @@ def _replace_eval(run_id: str) -> bool:
     return changed
 
 
-# --------------------------------------------------------------------------
-# Verified build library
-#
-# Every app the workspace has built is kept in the sandbox. When an offline
-# build fails verification, the most recent build for a similar request that
-# passes every check (syntax, wiring, click test) is offered instead, and the
-# operator is told exactly where it came from.
-# --------------------------------------------------------------------------
-_GOAL_STOP = {"create", "build", "make", "write", "develop", "generate", "design", "simple",
-              "please", "with", "that", "this", "using", "basic", "small", "working", "want",
-              "need", "give", "some", "application", "program"}
-
-
-def _goal_words(goal: str) -> set:
-    return {w for w in re.findall(r"[a-z]{3,}", (goal or "").lower()) if w not in _GOAL_STOP}
-
-
-def _verified_match(goal: str, sector: str, exclude: str) -> dict | None:
-    """Most recent passing build in this organization for a similar request."""
-    words = _goal_words(goal)
-    if not words or not AUDIT_LOG.exists():
-        return None
-    seen = set()
-    for ln in reversed(AUDIT_LOG.read_text(encoding="utf-8").splitlines()[-4000:]):
-        try:
-            rec = json.loads(ln)
-        except json.JSONDecodeError:
-            continue
-        rid = rec.get("run_id", "")
-        if (rec.get("event") != "run_start" or rec.get("sector") != sector or rid == exclude
-                or rid in seen or not rec.get("goal")):
-            continue
-        seen.add(rid)
-        other = _goal_words(rec["goal"])
-        if not other or len(words & other) < max(1, (len(words) + 1) // 2):
-            continue
-        run_dir = SANDBOX / rid
-        if not run_dir.is_dir() or not any(run_dir.rglob("*.html")):
-            continue
-        report = tool_run_check(_run_id=rid)
-        if "FAIL" not in report and "PASS app:" in report:
-            return {"run_id": rid, "goal": rec["goal"], "ts": rec.get("ts", "")}
-        if len(seen) >= 40:
-            break
-    return None
-
-
-def _adopt_build(src_run: str, dst_run: str) -> None:
-    dst = SANDBOX / dst_run
-    shutil.rmtree(dst, ignore_errors=True)
-    shutil.copytree(SANDBOX / src_run, dst)
-
-
 def _unhide_controls(run_id: str) -> bool:
     """Controls trapped in a closed <dialog> or a `hidden` container are made
     visible. True if anything changed."""
@@ -804,7 +738,26 @@ def _node_check(code: str) -> str | None:
 
 
 def tool_run_check(_run_id: str = "", **_) -> str:
-    """Verification step — syntax-check whatever the agent produced."""
+    """
+    Verify the build, and repair instantly the mistakes engines make most often
+    (eval(), controls hidden in a closed dialog, a keypad in one long column),
+    then verify again. Anything still failing is reported for the agent to fix.
+    """
+    report = _verify(_run_id)
+    fixed = []
+    if "unsafe dynamic code execution: eval(" in report and _replace_eval(_run_id):
+        fixed.append("replaced eval() with a safe arithmetic evaluator")
+    if "hidden controls:" in report and _unhide_controls(_run_id):
+        fixed.append("made hidden controls visible")
+    if "keypad layout:" in report and smoke.fix_keypad_layout(SANDBOX / _run_id):
+        fixed.append("arranged the keypad as a 4-column grid")
+    if fixed:
+        report = "Fixed automatically: " + "; ".join(fixed) + ".\n" + _verify(_run_id)
+    return report
+
+
+def _verify(_run_id: str) -> str:
+    """Syntax, wiring, click and layout checks for whatever the agent produced."""
     run_dir = SANDBOX / _run_id
     if not run_dir.exists():
         return "Nothing to check: no files were written to the sandbox."
@@ -1259,30 +1212,16 @@ async def propose_agent(goal: str, sector: str, work_type: str | None = None) ->
     file_txt = "\n".join(f"- {f['name']} ({f['kind']})" for f in files) or "- (workspace is empty)"
     tool_txt = "\n".join(f"- {n}: {TOOLS[n]['desc']}" for n in ceiling)
 
-    if await models.offline():
-        # A CPU engine takes about a minute per call, so offline the agent is
-        # designed from the rules alone; the output plan below still applies.
-        named = [f["name"] for f in files if f["name"].lower() in goal.lower()]
-        spec = {
-            "agent_name": f"{WORK_TYPES[wt]['label']} Agent",
-            "objective": goal,
-            "knowledge": named or ([] if wt == "any" else [f["name"] for f in files][:4]),
-            "tools": [t for t in ("list_workspace_files", "read_document", "analyze_data",
-                                  "analyze_image") if t in ceiling],
-            "plan": ["Read the files in scope", "Produce exactly the requested output"],
-            "restricted": ["Send data outside this machine", "Modify original files"],
-        }
-    else:
-        prompt = PROPOSE_PROMPT.format(sector_name=f"{prof['name']} / {WORK_TYPES[wt]['label']}",
-                                       files=file_txt,
-                                       tools=tool_txt, goal=goal)
-        data = await llm([{"role": "user", "content": prompt}], temperature=0.3, json_mode=True)
-        raw = data["choices"][0]["message"]["content"]
-        try:
-            spec = json.loads(raw)
-        except json.JSONDecodeError:
-            m = re.search(r"\{.*\}", raw, re.S)
-            spec = json.loads(m.group(0)) if m else {}
+    prompt = PROPOSE_PROMPT.format(sector_name=f"{prof['name']} / {WORK_TYPES[wt]['label']}",
+                                   files=file_txt,
+                                   tools=tool_txt, goal=goal)
+    data = await llm([{"role": "user", "content": prompt}], temperature=0.3, json_mode=True)
+    raw = data["choices"][0]["message"]["content"]
+    try:
+        spec = json.loads(raw)
+    except json.JSONDecodeError:
+        m = re.search(r"\{.*\}", raw, re.S)
+        spec = json.loads(m.group(0)) if m else {}
 
     # Validate the model's choices against what actually exists.
     chosen = [t for t in spec.get("tools", []) if t in ceiling]
@@ -1674,242 +1613,6 @@ def _ev(kind: str, **fields) -> dict:
     return {"type": kind, "t": datetime.now().strftime("%H:%M:%S"), **fields}
 
 
-def _runtime_events(trace: list, st: dict, log) -> list:
-    """Timeline events for runtime changes and failovers since the last check."""
-    out = []
-    for t in trace[st["seen"]:]:
-        rt = t["runtime"]
-        if rt != st["last"]:
-            if rt == "local":
-                log("runtime_offline_mode")      # recorded, not shown as a warning
-                out.append(_ev("runtime", runtime=models.RUNTIME_PUBLIC[rt],
-                               label=models.RUNTIME_LABEL[rt]))
-            st["last"] = rt
-    st["seen"] = len(trace)
-    return out
-
-
-_READ_TOOL = {"image": "analyze_image", "data": "analyze_data"}
-
-# Offline builds in a named language are written as a single source file.
-_LANG_FILE = [(r"python|\.py\b", "main.py"), (r"\bjava\b", "Main.java"), (r"c\+\+|\bcpp\b", "main.cpp"),
-              (r"\bc#", "Program.cs"), (r"\bgolang\b|\bgo\b", "main.go"), (r"\brust\b", "main.rs"),
-              (r"\bkotlin\b", "Main.kt"), (r"\bswift\b", "main.swift"), (r"\bphp\b", "index.php"),
-              (r"\bruby\b", "main.rb"), (r"\bpowershell\b", "script.ps1"), (r"\bbash\b|shell", "script.sh")]
-
-
-def _tool_start(tool: str, args: dict) -> dict:
-    meta = TOOLS[tool]
-    route = models.classify_work(tool=tool, filenames=[str(args.get("filename", ""))])
-    return _ev("tool_start", tool=tool, label=meta["label"], args=args,
-               capability=meta["capability"], engine=route["engine"], modality=route["modality"])
-
-
-async def _tool_exec(tool: str, args: dict, ctx: dict) -> tuple[str, bool]:
-    fn = TOOLS[tool]["fn"]
-    kwargs = {**args, **ctx}
-    try:
-        result = str(await fn(**kwargs) if asyncio.iscoroutinefunction(fn) else fn(**kwargs))
-        return result, not result.startswith("ERROR")
-    except Exception as exc:
-        return f"ERROR: {models.scrub(str(exc))}", False
-
-
-def _target(goal: str, files: list, kinds: tuple | None = None) -> str | None:
-    """The workspace file the operator named, or the only candidate."""
-    pool = [f for f in files if not kinds or f["kind"] in kinds]
-    named = [f["name"] for f in pool if f["name"].lower() in goal.lower()]
-    if named:
-        return max(named, key=len)
-    return pool[0]["name"] if len(pool) == 1 else None
-
-
-async def _offline_fast(run_id, sector, wt, goal, spec, out, allowed_set, exts,
-                        log, trace, rstate):
-    """
-    Offline work on a CPU engine, which takes about a minute per call.
-
-    Instead of a multi-step tool-calling loop (which small engines handle
-    poorly), the steps are fixed and the engine only writes the content:
-      parts     read the files in scope, then one call for the output
-      code      one self-contained file, verify, one repair if needed,
-                human approval, preview
-      code_fix  fix the named file, verify
-      edit      edit the named file
-    """
-    yield _ev("runtime", runtime="on_premise", label=models.RUNTIME_LABEL["local"])
-    rstate["last"] = "local"
-    log("runtime_offline_mode")
-    ctx = {"_run_id": run_id, "_sector": sector, "_goal": goal, "_exts": exts}
-    files = [f for f in workspace_files(sector) if ext_allowed(f["name"], exts)]
-    payload = {"mode": out["mode"], "label": out["label"]}
-    evidence = []
-
-    async def step(tool, args):
-        """Run one tool; returns the events to emit and its result."""
-        result, ok = await _tool_exec(tool, args, ctx)
-        evs = _runtime_events(trace, rstate, log)
-        evs.append(_ev("tool_end", tool=tool, label=TOOLS[tool]["label"], ok=ok, summary=result[:400]))
-        log("tool_call", tool=tool, ok=ok,
-            args={k: v for k, v in args.items() if k in ("filename", "path")})
-        return evs, result, ok
-
-    if out["mode"] == "code":
-        spec_line = (f"A complete, working single-file app for: {goal}. Put all CSS in one <style> "
-                     f"tag and all JavaScript in one <script> tag at the end of <body>. The script "
-                     f"must attach click handlers to every button so the app really works. Label "
-                     f"every button with its exact symbol.")
-        path = "index.html"
-        if not out["web"]:
-            path = next((f for pat, f in _LANG_FILE if re.search(pat, goal, re.I)), "main.py")
-            spec_line = f"A complete, working program for: {goal}."
-        args = {"files": [{"path": path, "spec": spec_line}], "project_brief": goal}
-        yield _tool_start("scaffold_project", {"path": path})
-        evs, _, ok = await step("scaffold_project", args)
-        for e in evs:
-            yield e
-        yield _tool_start("run_check", {})
-        evs, check, _ = await step("run_check", {})
-        for e in evs:
-            yield e
-        failing = lambda text: [ln for ln in text.splitlines() if ln.startswith("FAIL")]
-
-        def auto_fix(fails):
-            """Instant, deterministic repairs for the mistakes small engines make most."""
-            done = []
-            if any("unsafe dynamic code execution: eval(" in f for f in fails) and _replace_eval(run_id):
-                done.append("eval_replaced")
-            if any("hidden controls:" in f for f in fails) and _unhide_controls(run_id):
-                done.append("controls_unhidden")
-            if any("keypad layout:" in f for f in fails) and smoke.fix_keypad_layout(SANDBOX / run_id):
-                done.append("keypad_gridded")
-            for d in done:
-                log(d)
-            return done
-
-        fails = failing(check)
-        if fails and auto_fix(fails):
-            yield _tool_start("run_check", {})
-            evs, check, _ = await step("run_check", {})
-            for e in evs:
-                yield e
-            fails = failing(check)
-        if fails:                                   # one repair attempt by the engine
-            args["files"][0]["spec"] = (spec_line + " The previous attempt failed verification: "
-                                        + "; ".join(fails) + ". Fix these problems.")
-            yield _tool_start("scaffold_project", {"path": path})
-            evs, _, ok = await step("scaffold_project", args)
-            for e in evs:
-                yield e
-            yield _tool_start("run_check", {})
-            evs, check, _ = await step("run_check", {})
-            for e in evs:
-                yield e
-            fails = failing(check)
-            if fails and auto_fix(fails):
-                yield _tool_start("run_check", {})
-                evs, check, _ = await step("run_check", {})
-                for e in evs:
-                    yield e
-                fails = failing(check)
-        if fails and out["web"]:
-            match = _verified_match(goal, sector, run_id)
-            if match:
-                _adopt_build(match["run_id"], run_id)
-                log("verified_build_reused", source=match["run_id"])
-                yield _tool_start("run_check", {})
-                evs, check, _ = await step("run_check", {})
-                for e in evs:
-                    yield e
-                fails = failing(check)
-                when = match["ts"].replace("T", " ")[:16]
-                payload["note"] = (f"The offline engine's own build did not pass verification, so this "
-                                   f"is the closest verified build from your workspace "
-                                   f"(\"{match['goal']}\", built {when}).")
-        if fails:
-            payload["warning"] = ("Verification failed, so no preview was served: "
-                                  + "; ".join(f.replace("FAIL ", "") for f in fails))
-        preview = None
-        if (not fails and out["web"] and "deploy_preview" in allowed_set
-                and (SANDBOX / run_id / path).exists()):
-            req = uuid.uuid4().hex[:10]
-            yield _ev("approval_required", request_id=req, tool="deploy_preview",
-                      label=TOOLS["deploy_preview"]["label"], args={},
-                      reason=APPROVAL_REASON["deploy_preview"])
-            log("approval_requested", tool="deploy_preview", request_id=req)
-            approved = await _await_approval(req)
-            yield _ev("approval_result", tool="deploy_preview", approved=approved)
-            log("approval_" + ("granted" if approved else "denied"), tool="deploy_preview")
-            if approved:
-                yield _tool_start("deploy_preview", {})
-                evs, result, _ = await step("deploy_preview", {})
-                if result.startswith("PREVIEW_READY:"):
-                    preview = result.split(":", 1)[1]
-                    yield _ev("preview", url=preview)
-                for e in evs:
-                    yield e
-        code = _code_files(run_id)
-        if code:
-            payload.update(files=code, preview_url=preview)
-        else:
-            payload["blocked"] = "The offline engine did not produce the code. Please try again."
-
-    elif out["mode"] in ("code_fix", "edit"):
-        tool = "fix_code" if out["mode"] == "code_fix" else "edit_file"
-        name = _target(goal, files, ("code", "document") if tool == "fix_code" else None)
-        if not name:
-            payload["blocked"] = "Name the file to work on, for example: \"... in report.csv\"."
-        else:
-            args = {"filename": name}
-            if tool == "edit_file":
-                args["instructions"] = goal
-            yield _tool_start(tool, args)
-            evs, result, ok = await step(tool, args)
-            for e in evs:
-                yield e
-            if tool == "fix_code" and ok:
-                yield _tool_start("run_check", {})
-                evs, _, _ = await step("run_check", {})
-                for e in evs:
-                    yield e
-            if tool == "fix_code":
-                code = _code_files(run_id)
-                if code:
-                    payload["files"] = code
-                else:
-                    payload["blocked"] = _one_line(result) or "The file could not be fixed."
-            else:
-                edits = _EDITS.get(run_id) or []
-                if edits:
-                    payload["edits"] = edits
-                else:
-                    payload["blocked"] = _one_line(result.replace("ERROR: ", "")) or "No file was edited."
-
-    else:                                           # answer / summary / table / findings / text
-        named = [f for f in files if f["name"].lower() in goal.lower()]
-        known = set(spec.get("knowledge") or [])
-        picks = named or ([] if wt == "any" else [f for f in files if f["name"] in known] or files[:4])
-        for f in picks[:4]:
-            tool = _READ_TOOL.get(f["kind"], "read_document")
-            if tool not in allowed_set:
-                tool = "read_document" if f["kind"] == "data" and "read_document" in allowed_set else None
-            if not tool:
-                continue
-            args = {"filename": f["name"]}
-            yield _tool_start(tool, args)
-            evs, result, _ = await step(tool, args)
-            for e in evs:
-                yield e
-            evidence.append({"tool": tool, "args": json.dumps(args), "result": result[:5000]})
-        yield _ev("synthesizing", label=out["label"])
-        payload.update(await shape_output(goal, out["parts"], evidence, "", wt == "any"))
-
-    for e in _runtime_events(trace, rstate, log):
-        yield e
-    yield _ev("output", output=payload)
-    log("output_delivered", mode=out["mode"], label=out["label"], blocked=bool(payload.get("blocked")))
-
-
 async def run_agent(spec: dict, max_steps: int = 14):
     """Async generator of timeline events. Consumed by the SSE endpoint."""
     run_id = uuid.uuid4().hex[:12]
@@ -1998,19 +1701,11 @@ async def run_agent(spec: dict, max_steps: int = 14):
     started = time.time()
     trace: list = []
     _RUN_TRACE.set(trace)
-    rstate = {"seen": 0, "last": None}
-    fast = out["mode"] in ("parts", "code", "code_fix", "edit") and await models.offline()
 
     try:
-        if fast:
-            async for e in _offline_fast(run_id, sector, wt, goal, spec, out, allowed_set,
-                                         exts, log, trace, rstate):
-                yield e
-        for step in range(0 if fast else max_steps):
+        for step in range(max_steps):
             yield _ev("thinking", step=step + 1)
             data = await llm(messages, tools=_openai_tools(allowed))
-            for e in _runtime_events(trace, rstate, log):
-                yield e
             u = data.get("usage") or {}
             usage["prompt_tokens"] += u.get("prompt_tokens", 0)
             usage["completion_tokens"] += u.get("completion_tokens", 0)
@@ -2054,8 +1749,6 @@ async def run_agent(spec: dict, max_steps: int = 14):
                         # Never lose the work because formatting failed.
                         yield _ev("answer", content=closing or f"(output shaping failed: {exc})")
                         break
-                for e in _runtime_events(trace, rstate, log):
-                    yield e
                 yield _ev("output", output=payload)
                 log("output_delivered", mode=out["mode"], label=out["label"],
                     blocked=bool(payload.get("blocked")))
@@ -2173,8 +1866,6 @@ async def run_agent(spec: dict, max_steps: int = 14):
                     result = f"Preview is live at {preview_url}"
                     yield _ev("preview", url=preview_url)
 
-                for e in _runtime_events(trace, rstate, log):
-                    yield e
                 yield _ev("tool_end", tool=name, label=meta["label"], ok=ok,
                           summary=result[:400])
                 log("tool_call", tool=name, ok=ok,
@@ -2190,8 +1881,7 @@ async def run_agent(spec: dict, max_steps: int = 14):
                     "result": result[:6000],
                 })
         else:
-            if not fast:
-                yield _ev("answer", content="Reached the step limit for this run.")
+            yield _ev("answer", content="Reached the step limit for this run.")
 
         _EDITS.pop(run_id, None)
         elapsed = round(time.time() - started, 1)
@@ -2199,12 +1889,10 @@ async def run_agent(spec: dict, max_steps: int = 14):
         run_dir = SANDBOX / run_id
         if run_dir.exists():
             arts = [p.relative_to(run_dir).as_posix() for p in run_dir.rglob("*") if p.is_file()]
-        served = {"on_premise": sum(t["runtime"] == "local" for t in trace),
-                  "hosted": sum(t["runtime"] == "hosted" for t in trace)}
         yield _ev("done", run_id=run_id, usage=usage, seconds=elapsed,
-                  preview_url=preview_url, artifacts=arts, served=served)
+                  preview_url=preview_url, artifacts=arts)
         log("run_complete", seconds=elapsed, tokens=usage,
-              artifacts=len(arts), calls=served)
+              artifacts=len(arts), calls=len(trace))
 
     except LLMError as exc:
         yield _ev("error", message=models.scrub(str(exc)))

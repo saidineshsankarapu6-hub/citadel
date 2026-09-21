@@ -7,5 +7,4 @@ pypdf
 python-docx
 pandas
 openpyxl
-psutil
 Pillow

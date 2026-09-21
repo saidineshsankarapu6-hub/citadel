@@ -1,0 +1,17 @@
+# Deploy on Render from GitHub: New > Blueprint > select this repository.
+# Render asks for the four secret values below; every git push redeploys.
+services:
+  - type: web
+    name: citadel
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/config
+    envVars:
+      - key: LLM_BASE_URL
+        sync: false
+      - key: LLM_API_KEY
+        sync: false
+      - key: TEXT_MODEL
+        sync: false
+      - key: VISION_MODEL
+        sync: false

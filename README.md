@@ -1,44 +1,39 @@
-# Citadel — Sovereign On-Premise Agentic AI Workbench
+# Citadel — Sovereign Agentic AI Workbench
 
-An agentic AI workbench that works on an organization's confidential files on
-its own machines. It uses open-weight multimodal models, and every action is
-permission-checked, human-approved where risky, and audited.
+An agentic AI workbench for an organization's confidential work. It runs on
+open-weight multimodal models, and every action is permission-checked,
+human-approved where risky, and audited. It can run on the organization's own
+machine or be deployed as a web service.
 
 ## Run on this machine
 
 ```
 copy .env.example .env        # then fill in the values
 pip install -r requirements.txt
-powershell -ExecutionPolicy Bypass -File local_engine\setup.ps1   # once: offline engines
 python -m uvicorn app:app --port 8000
 ```
 
 Open http://localhost:8000.
 
-## Deploy on a server (both engines)
+## Deploy on Render (from GitHub)
 
-Any Linux server or VM with at least 8 GB RAM and Docker: an organization's own
-server, or a cloud VM.
+1. Sign in at https://render.com with this GitHub account.
+2. **New → Blueprint**, then select this repository. Render reads `render.yaml`.
+3. Enter the four secret values when asked (`LLM_BASE_URL`, `LLM_API_KEY`,
+   `TEXT_MODEL`, `VISION_MODEL`), the same values as your `.env`.
+4. **Apply.** The first build takes a few minutes; Render then shows the
+   public address (`https://citadel-….onrender.com`).
 
-```
-git clone <this repository> citadel && cd citadel
-cp .env.example .env          # fill in the values; add CITADEL_PASSWORD=<choose one>
-docker compose up -d --build
-```
+Every `git push` to `main` redeploys automatically.
 
-The first start downloads the offline engines (about 6 GB), which takes a while.
-The workbench is then on port 8000. `docker compose logs -f` shows progress.
+Notes on the free plan:
+- The service sleeps after 15 minutes without visitors; the next visit wakes
+  it in about a minute.
+- Its disk is temporary: uploads, builds and the audit log reset on each
+  deploy or restart, and the demo workspace is restored.
+- The site has no password, so anyone with the address can use it.
 
-- **Password.** Set `CITADEL_PASSWORD` in `.env` on any server others can
-  reach. The browser then asks for it once (any username).
-- **Engines.** While the server is online, the primary engine does the work.
-  The offline engines take over when the server has no internet connection.
-- **Data** is kept in the `citadel-data` volume and the engines in
-  `ollama-models`, so both survive restarts and upgrades.
-
-To serve only on your local network (e.g. to judges' phones on the same Wi-Fi),
-run `python -m uvicorn app:app --host 0.0.0.0 --port 8000` and open
-`http://<this laptop's IP>:8000` on the other device.
+The same `Dockerfile` also runs on any other container host.
 
 ## How it works
 
@@ -57,37 +52,33 @@ gets the corrected file, and "change X in a file" gets an edited copy. The
 original is never overwritten. A full report is produced only when you ask
 for one.
 
-**Runtimes.** The hosted engine does the work while online. When there is no
-internet connection, open-weight engines on this machine take over
-automatically, with no warnings. Only one on-premise engine is kept in memory at a time, and one that
-would not fit in free memory is not loaded. The browser never sees a model,
-provider, endpoint or key.
+**Verified builds.** Every generated app is checked for valid code, buttons
+wired to its script, working behaviour (a calculator must show 15 after
+7 + 8 =) and a proper keypad layout. Common mistakes (`eval`, controls hidden
+in a closed dialog, a keypad in one long column) are repaired automatically;
+anything else goes back to the agent to fix.
 
 **Controls.**
 - Organizations and work types are isolated.
 - Tool permissions are enforced on the server, not only in the UI.
 - Human approval is required before deploy or delete.
-- Generated code is syntax-checked and never executed; `eval` is rejected.
+- Generated code is tested only in a locked-down Node sandbox (no file,
+  process or network access), and previews are served in an isolated origin.
 - Model output is sanitized before it is shown.
 - The audit log is append-only.
-- The UI works with no internet (all assets are served locally).
+- The UI is served with all its assets; the browser never sees a model,
+  provider, endpoint or key.
 
 ## Layout
 
 | File | Role |
 |---|---|
 | `app.py` | HTTP API and UI server |
-| `agent.py` | agent loop, tools, output planning, approvals, audit |
-| `models.py` | the only place engines are named: routing, failover, memory guard |
+| `agent.py` | agent loop, tools, output planning, verification, approvals, audit |
+| `models.py` | the only place the engine is named; configured from the environment |
 | `sectors.py` | organizations, work types, tool ceilings, workflows |
 | `editor.py` | file editing (tables through explicit operations, DOCX, text) |
-| `static/` | single-page UI and locally served libraries |
-| `local_engine/` | on-premise engine definitions and setup script |
-| `storage/orgs/<org>/` | each organization's private uploads and reports |
-
-## Hardware note
-
-On-premise engines run on CPU. On a 6 GB laptop, text tasks take about 1–4
-minutes each. The vision engine needs about 3 GB free, so close other apps
-before an offline image demo. A GPU server brings this down to seconds with
-no code changes.
+| `smoke.py` | behaviour and layout checks for generated web apps |
+| `static/` | single-page UI and its libraries |
+| `demo_data/` | demo workspace copied in on first start |
+| `Dockerfile`, `render.yaml` | container image and Render deployment |

@@ -199,12 +199,6 @@ async def models_health():
     for rt in models.RUNTIMES:
         for tier in models.ENGINES:
             entry = {"runtime": models.RUNTIME_LABEL[rt], "engine": models.public_name(tier)}
-            if rt == "local" and status["active"] == "ready":
-                # Never load the offline engine while the primary one is working.
-                entry["status"] = ("STANDBY (used only when offline)"
-                                   if status["on_premise_ready"] else "NOT INSTALLED")
-                out.append(entry)
-                continue
             try:
                 await core._call(rt, [{"role": "user", "content": "ping"}], None, tier, 0, False)
                 entry["status"] = "OK"
@@ -223,7 +217,12 @@ def preview(run_id: str, path: str):
     target = (base / path).resolve()
     if not str(target).startswith(str(base)) or not target.is_file():
         raise HTTPException(404, "not found")
-    return FileResponse(target)
+    # Generated apps run in an isolated origin: their scripts work, but they
+    # cannot call the workbench API as the signed-in operator.
+    return FileResponse(target, headers={
+        "Content-Security-Policy": "sandbox allow-scripts allow-forms allow-modals allow-popups",
+        "X-Content-Type-Options": "nosniff",
+    })
 
 
 # -------------------------------------------------------------------- ui ----

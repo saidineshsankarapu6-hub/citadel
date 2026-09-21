@@ -7,8 +7,9 @@ as a browser would) against it and
 clicks the controls:
   * a calculator must show 15 after 7 + 8 =
   * any other app must not crash, and clicking its buttons must change the page
-The app's code only ever runs inside node against this stub, never in the
-workbench itself.
+The app's code runs only inside a locked-down node process (Node permission
+model: no file, child-process or worker access; network and process objects
+removed), never in the workbench itself.
 """
 from __future__ import annotations
 
@@ -117,6 +118,8 @@ function click(n) {
   let p = n.parentElement; while (p) { fire(p._i + ':click', ev); p = p.parentElement; }
   fire('doc:click', ev);
 }
+for (const k of ['fetch', 'process', 'Request', 'Response', 'Headers', 'WebSocket', 'EventSource',
+                 'XMLHttpRequest', 'require', 'module', 'global']) { try { delete globalThis[k]; } catch (e) {} }
 let SCRIPT_ERR = null;
 try { require('vm').runInThisContext(__SCRIPTS__); } catch (e) { SCRIPT_ERR = e.message; }
 try { fire('doc:DOMContentLoaded', {}); fire('doc:load', {}); } catch (e) { SCRIPT_ERR = SCRIPT_ERR || e.message; }
@@ -179,7 +182,10 @@ def smoke_test(run_dir: Path) -> list[str]:
     with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as fh:
         fh.write(code)
     try:
-        r = subprocess.run([node, fh.name], capture_output=True, text=True, timeout=20)
+        # Locked down: no child processes, no workers, and no file access except
+        # this one script. The generated code cannot touch the machine.
+        r = subprocess.run([node, "--permission", f"--allow-fs-read={fh.name}", fh.name],
+                           capture_output=True, text=True, timeout=20)
         lines = json.loads((r.stdout or "[]").strip().splitlines()[-1])
     except (subprocess.TimeoutExpired, ValueError, IndexError):
         return ["FAIL app: the app freezes (never finishes) while loading or when its buttons are clicked"]

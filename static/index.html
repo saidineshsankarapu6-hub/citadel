@@ -513,7 +513,6 @@ function renderBoundary(){
 // network and the on-premise engine come and go.
 const RT_BADGE = {
   ready:      { b:'#1d3550', bg:'#0d1620', dot:'bg-sky-400',               c:'text-sky-300' },
-  on_premise: { b:'#14432f', bg:'#0c1a14', dot:'bg-emerald-400',           c:'text-emerald-300' },
   none:       { b:'#4c1d1d', bg:'#1f0f10', dot:'bg-red-400 pulse-dot',     c:'text-red-300' },
 };
 
@@ -526,7 +525,6 @@ async function pollRuntime(){
   txt.className = `font-medium ${y.c}`;
   txt.textContent =
       st === 'ready'      ? 'CITADEL ENGINE · ready'
-    : st === 'on_premise' ? 'CITADEL ENGINE · offline mode'
     : S.rt              ? 'ENGINE NOT AVAILABLE'
     :                      'SERVER NOT REACHABLE';
   box.title = S.rt ? S.rt.policy : 'The Citadel server is not reachable.';
@@ -949,7 +947,6 @@ function handleEvent(o, ev){
   o.events.push(ev);
   applyState(o, ev);
   if (ev.type === 'approval_required') queueApproval(o, ev);
-  if (ev.type === 'runtime') pollRuntime();
   if (ev.type === 'approval_result'){
     S.approvals = S.approvals.filter(a => !(a.key === o.id && a.tool === ev.tool));
     showNextApproval();
@@ -971,7 +968,6 @@ function applyState(o, ev){
   switch(ev.type){
     case 'run_start':    e.id = ev.run_id; bump(6); break;
     case 'route':        bump(4); break;
-    case 'runtime':      e.runtime = ev.runtime; break;
     case 'thinking':     e.steps = ev.step; bump(4); if (ev.step === 1) stage(o, '@plan', 'active'); break;
     case 'plan':         stage(o, '@plan', 'active'); break;
     case 'tool_start':   stage(o, '@plan', 'done'); stage(o, ev.tool, 'active'); bump(5); break;
@@ -994,7 +990,7 @@ function applyState(o, ev){
 
 /* ═══════════════════════════ TIMELINE ═══════════════════════════ */
 const STEP_ICON = {
-  run_start:'🎯', route:'🔀', rt_local:'🛡️', synthesizing:'📐', result:'✅', output:'📦', thinking:'🧠', plan:'📋',
+  run_start:'🎯', route:'🔀', synthesizing:'📐', result:'✅', output:'📦', thinking:'🧠', plan:'📋',
   tool_start:'⚙️', tool_end:'✓', denied:'🚫', approval_required:'⚠️', approval_result:'🔓',
   preview:'🌐', answer:'✅', done:'🏁', error:'❌',
 };
@@ -1004,10 +1000,6 @@ function renderEvent(ev){
   switch(ev.type){
     case 'run_start':
       addStep(ev, `Goal received — agent <b class="text-slate-200">${esc(ev.agent)}</b> deployed with ${ev.allowed.length} tool(s)`);
-      break;
-    case 'runtime':
-      if (ev.runtime === 'on_premise')
-        addStep({ ...ev, type: 'rt_local' }, 'Running in <b class="text-slate-200">offline mode</b> on this machine');
       break;
     case 'route':
       addStep(ev, `Workload classified <b style="color:${ev.tier==='vision'?'#c084fc':'#60a5fa'}">${esc(ev.modality)}</b> → routed to <b class="text-slate-200">${esc(ev.engine)}</b><br/><span class="text-slate-600">${esc(ev.reason)}</span>`);
@@ -1448,7 +1440,7 @@ function renderRunCards(){
         <div class="h-full rounded-full transition-all duration-500" style="width:${r.progress}%;background:${s.c}"></div>
       </div>
       <div class="flex items-center justify-between text-[9.5px] text-slate-600 mono">
-        <span>${r.steps} steps · ${r.tools} tool calls${r.findings != null ? ` · ${r.findings} findings` : ''}${r.runtime === 'on_premise' ? ' · 🛡️ offline' : ''}</span>
+        <span>${r.steps} steps · ${r.tools} tool calls${r.findings != null ? ` · ${r.findings} findings` : ''}</span>
         <span>${r.seconds != null ? r.seconds+'s' : r.progress+'%'}</span>
       </div>
     </button>`;
