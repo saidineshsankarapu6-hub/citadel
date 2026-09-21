@@ -1,0 +1,4 @@
+# Lighter on-premise reasoning engine, used automatically when free memory is
+# too low for citadel-reasoner. About 1 GB, and faster on CPU.
+FROM qwen2.5:1.5b
+PARAMETER num_ctx 8192

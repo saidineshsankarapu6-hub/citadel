@@ -1,0 +1,1547 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Citadel — Sovereign AI Workbench</title>
+<!-- Served from this machine so the workbench works fully offline.
+     The public copy is only a fallback if a local file is missing. -->
+<script src="/static/vendor/tailwind.js"></script>
+<script src="/static/vendor/marked.min.js"></script>
+<script src="/static/vendor/purify.min.js"></script>
+<script src="/static/vendor/highlight.min.js"></script>
+<link rel="stylesheet" href="/static/vendor/github-dark.min.css"
+      onerror="this.onerror=null;this.href='https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css'" />
+<script>
+  (function () {
+    var cdn = {
+      tailwind:  'https://cdn.tailwindcss.com',
+      marked:    'https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js',
+      DOMPurify: 'https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js',
+      hljs:      'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js'
+    };
+    for (var g in cdn) if (!window[g]) document.write('<script src="' + cdn[g] + '"><\/script>');
+  })();
+</script>
+<style>
+  :root { color-scheme: dark; --acc:#8b5cf6; --acc-soft:#8b5cf61f; }
+  body { background:#0a0c10; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  ::-webkit-scrollbar { width:9px; height:9px; }
+  ::-webkit-scrollbar-track { background:#0f1218; }
+  ::-webkit-scrollbar-thumb { background:#2a3040; border-radius:9px; }
+  ::-webkit-scrollbar-thumb:hover { background:#3a4050; }
+  .panel { background:#11141b; border:1px solid #1e2430; }
+  .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+  .md h1{font-size:1.35rem;font-weight:700;margin:1rem 0 .5rem;color:#e8edf5}
+  .md h2{font-size:1.12rem;font-weight:700;margin:1rem 0 .4rem;color:#e8edf5}
+  .md h3{font-size:1rem;font-weight:600;margin:.8rem 0 .3rem;color:#cbd5e1}
+  .md p{margin:.5rem 0;line-height:1.65;color:#b6c2d4}
+  .md ul,.md ol{margin:.5rem 0 .5rem 1.4rem;line-height:1.7;color:#b6c2d4}
+  .md ul{list-style:disc}.md ol{list-style:decimal}
+  .md strong{color:#e8edf5;font-weight:650}
+  .md code{background:#1b2130;padding:.1rem .35rem;border-radius:4px;font-size:.85em;color:#93c5fd;font-family:ui-monospace,Consolas,monospace}
+  .md pre{background:#0d1017;border:1px solid #1e2430;padding:.8rem;border-radius:8px;overflow-x:auto;margin:.6rem 0}
+  .md pre code{background:none;padding:0;color:#cbd5e1}
+  .md table{width:100%;border-collapse:collapse;margin:.7rem 0;font-size:.85rem}
+  .md th,.md td{border:1px solid #232a38;padding:.45rem .6rem;text-align:left;color:#b6c2d4}
+  .md th{background:#161b25;color:#e8edf5;font-weight:600}
+  .md blockquote{border-left:3px solid #334155;padding-left:.8rem;margin:.6rem 0;color:#94a3b8}
+  .fade-in { animation: fi .28s ease-out both; }
+  @keyframes fi { from{opacity:0;transform:translateY(5px)} to{opacity:1;transform:none} }
+  .spin { animation: sp 1s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg) } }
+  .pulse-dot { animation: pd 1.4s ease-in-out infinite; }
+  @keyframes pd { 0%,100%{opacity:1} 50%{opacity:.35} }
+  textarea { resize: none; }
+  pre code.hljs { background: #0b0e14; }
+  .codetab { border-bottom: 2px solid transparent; }
+</style>
+</head>
+<body class="text-slate-300">
+
+<!-- ══════════════════════════ TOP BAR ══════════════════════════ -->
+<header class="sticky top-0 z-30 border-b border-[#1e2430] bg-[#0d1016]/95 backdrop-blur">
+  <div class="flex items-center gap-4 px-5 h-14">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 grid place-items-center text-[15px] font-bold text-white">C</div>
+      <div class="leading-tight">
+        <div class="font-semibold text-slate-100 text-[15px]">Citadel</div>
+        <div class="text-[10px] text-slate-500 tracking-wide uppercase">Sovereign AI Workbench</div>
+      </div>
+    </div>
+
+    <div class="h-7 w-px bg-[#232a38]"></div>
+
+    <!-- data boundary badge -->
+    <div id="boundary" class="flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs"
+         style="border-color:#3f2b1a;background:#1a1410">
+      <span class="w-1.5 h-1.5 rounded-full bg-amber-400 pulse-dot"></span>
+      <span id="boundaryText" class="font-medium text-amber-300">checking…</span>
+    </div>
+
+    <div class="hidden lg:flex items-center gap-1.5 text-[11px] text-slate-500 mono">
+      <span id="modelText">—</span>
+    </div>
+
+    <div class="flex-1"></div>
+
+    <nav class="flex items-center gap-1 text-sm">
+      <button data-tab="workbench" class="tab px-3 py-1.5 rounded-lg font-medium">Workbench</button>
+      <button data-tab="control"   class="tab px-3 py-1.5 rounded-lg font-medium">Control Center</button>
+      <button data-tab="reports"   class="tab px-3 py-1.5 rounded-lg font-medium">Reports</button>
+      <button data-tab="audit"     class="tab px-3 py-1.5 rounded-lg font-medium">Audit</button>
+    </nav>
+  </div>
+</header>
+
+<div class="flex" style="min-height:calc(100vh - 3.5rem)">
+
+  <!-- ══════════════════════════ SIDEBAR ══════════════════════════ -->
+  <aside class="w-[290px] shrink-0 border-r border-[#1e2430] bg-[#0d1016] p-4 space-y-5 overflow-y-auto"
+         style="max-height:calc(100vh - 3.5rem)">
+
+    <!-- organization -->
+    <section>
+      <h3 class="text-[10px] font-bold uppercase tracking-[0.11em] text-slate-500 mb-2.5">Organization</h3>
+      <div id="sectorList" class="space-y-1.5"></div>
+    </section>
+
+    <!-- workspace -->
+    <section>
+      <div class="flex items-center justify-between mb-2.5">
+        <h3 id="wsTitle" class="text-[10px] font-bold uppercase tracking-[0.11em] text-slate-500 truncate">Private Workspace</h3>
+        <span id="fileCount" class="text-[10px] text-slate-600 mono">0</span>
+      </div>
+
+      <label id="dropzone"
+             class="block border border-dashed border-[#2b3342] rounded-xl p-4 text-center cursor-pointer hover:border-blue-500/60 hover:bg-blue-500/[0.04] transition">
+        <input id="fileInput" type="file" multiple class="hidden" />
+        <div class="text-lg mb-0.5">📁</div>
+        <div id="dzText" class="text-[11px] text-slate-400 font-medium">Drop files or click</div>
+        <div id="dzHint" class="text-[9.5px] text-slate-600 mt-1 leading-relaxed">PDF · DOCX · PNG/JPG<br/>CSV · XLSX · code</div>
+      </label>
+
+      <div id="fileList" class="mt-2.5 space-y-1"></div>
+
+      <div class="mt-3 flex items-start gap-1.5 text-[9.5px] text-slate-600 leading-relaxed">
+        <span class="text-emerald-500 mt-px">🔒</span>
+        <span>This organization's files stay on this machine in <span id="wsPath" class="mono text-slate-500">storage/orgs/</span>. Other organizations cannot see them.</span>
+      </div>
+    </section>
+  </aside>
+
+  <!-- ══════════════════════════ MAIN ══════════════════════════ -->
+  <main class="flex-1 overflow-y-auto" style="max-height:calc(100vh - 3.5rem)">
+
+  <!-- ─────────── TAB: WORKBENCH ─────────── -->
+  <div id="tab-workbench" class="tabpane p-6 max-w-[1180px] mx-auto space-y-5">
+
+    <!-- organization environment -->
+    <section class="panel rounded-2xl overflow-hidden">
+      <div class="h-1" style="background:var(--acc)"></div>
+      <div class="p-5">
+        <div class="flex items-start gap-3.5">
+          <div id="orgIcon" class="w-11 h-11 rounded-xl grid place-items-center text-2xl shrink-0" style="background:var(--acc-soft)"></div>
+          <div class="flex-1 min-w-0">
+            <div class="text-[10px] font-bold uppercase tracking-[0.11em]" style="color:var(--acc)">Organization environment</div>
+            <h2 id="orgName" class="text-slate-100 font-semibold text-lg leading-tight"></h2>
+            <p id="orgTagline" class="text-xs text-slate-500 mt-0.5"></p>
+          </div>
+          <div class="text-right shrink-0 hidden md:block">
+            <div class="text-[10px] uppercase tracking-wide text-slate-500">Isolated workspace</div>
+            <div id="orgPath" class="mono text-[10.5px] text-slate-400 mt-0.5"></div>
+          </div>
+        </div>
+        <div id="typeMeta" class="hidden">
+          <div class="mt-4">
+            <div class="text-[10px] font-bold uppercase tracking-[0.11em] text-slate-500 mb-2">Workflow</div>
+            <div id="workflow" class="flex flex-wrap items-center gap-1.5"></div>
+          </div>
+          <div class="mt-3.5">
+            <div class="text-[10px] font-bold uppercase tracking-[0.11em] text-slate-500 mb-1.5">Tools for this work type</div>
+            <div id="orgTools" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- work type: what kind of data the operator is working on -->
+    <section id="typePicker" class="panel rounded-2xl p-5">
+      <div class="text-[10px] font-bold uppercase tracking-[0.11em] mb-1" style="color:var(--acc)">Step 2</div>
+      <h2 class="text-slate-100 font-semibold">What type of data are you working on?</h2>
+      <p class="text-xs text-slate-500 mt-0.5 mb-4">The agent will work only on this type of data, with the tools that fit it.</p>
+      <div id="typeOptions" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+    </section>
+
+    <!-- goal input -->
+    <section id="goalSection" class="hidden panel rounded-2xl p-5">
+      <div class="flex flex-wrap items-center gap-2 mb-1">
+        <h2 id="goalTitle" class="text-slate-100 font-semibold">Give the agent a goal</h2>
+        <span id="typeChip" class="text-[11px] font-semibold px-2 py-1 rounded-md" style="color:var(--acc);background:var(--acc-soft)"></span>
+        <button onclick="clearType()" class="text-[11px] text-slate-500 hover:text-slate-300 underline underline-offset-2">Change work type</button>
+      </div>
+      <p class="text-xs text-slate-500 mb-3.5">
+        Describe the outcome you want. Citadel designs the agent — knowledge, tools and permissions — then waits for your approval before it runs.
+      </p>
+
+      <textarea id="goalInput" rows="3" placeholder="e.g. Analyze this quarterly report and identify items that require internal review."
+        class="w-full bg-[#0b0e14] border border-[#232a38] rounded-xl px-4 py-3 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-blue-500/70 focus:ring-1 focus:ring-blue-500/25"></textarea>
+
+      <div id="goalChips" class="flex flex-wrap gap-1.5 mt-2.5"></div>
+
+      <div class="flex items-center gap-3 mt-4">
+        <button id="designBtn"
+          style="background:var(--acc)" class="px-4 py-2 rounded-lg hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-semibold transition flex items-center gap-2">
+          <span id="designSpinner" class="hidden w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full spin"></span>
+          <span id="designLabel">Design Agent</span>
+        </button>
+        <span class="text-[11px] text-slate-600">Ctrl + Enter</span>
+      </div>
+    </section>
+
+    <!-- error banner -->
+    <div id="errBox" class="hidden panel rounded-xl p-4 border-red-900/60 bg-red-950/25">
+      <div class="flex items-start gap-2.5">
+        <span class="text-red-400">⚠</span>
+        <div class="flex-1">
+          <div class="text-red-300 font-semibold text-sm mb-0.5">Error</div>
+          <div id="errText" class="text-xs text-red-200/80 leading-relaxed"></div>
+        </div>
+        <button onclick="hideErr()" class="text-red-400/60 hover:text-red-300 text-lg leading-none">×</button>
+      </div>
+    </div>
+
+    <!-- ─── AGENT PROPOSAL CARD ─── -->
+    <section id="specCard" class="hidden fade-in">
+      <div class="panel rounded-2xl overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-[#1e2430] flex items-center justify-between"
+             style="background:linear-gradient(90deg,#141924,#11141b)">
+          <div class="flex items-center gap-2.5">
+            <span class="text-[10px] font-bold uppercase tracking-[0.11em]" style="color:var(--acc)">Proposed Agent</span>
+            <span class="text-slate-600">·</span>
+            <h3 id="specName" class="text-slate-100 font-semibold"></h3>
+          </div>
+          <span id="specSector" class="text-[10px] px-2 py-1 rounded-md bg-[#1b2130] text-slate-400"></span>
+        </div>
+
+        <div class="p-5 space-y-4">
+          <div>
+            <div class="text-[10px] font-bold uppercase tracking-[0.11em] text-slate-500 mb-1">Objective</div>
+            <p id="specObjective" class="text-sm text-slate-300 leading-relaxed"></p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[10px] font-bold uppercase tracking-[0.11em] text-slate-500">Output</span>
+            <span id="specOutput" class="text-[11px] font-semibold px-2 py-1 rounded-md" style="color:var(--acc);background:var(--acc-soft)"></span>
+            <span class="text-[10.5px] text-slate-600">Only this is delivered.</span>
+          </div>
+
+          <div class="grid md:grid-cols-3 gap-3">
+            <!-- knowledge -->
+            <div class="rounded-xl border border-[#232a38] bg-[#0d1017] p-3.5">
+              <div class="flex items-center gap-1.5 mb-2">
+                <span class="text-sm">📚</span>
+                <span class="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400">Knowledge</span>
+              </div>
+              <ul id="specKnowledge" class="space-y-1 text-xs"></ul>
+            </div>
+            <!-- tools -->
+            <div class="rounded-xl border border-[#232a38] bg-[#0d1017] p-3.5">
+              <div class="flex items-center gap-1.5 mb-2">
+                <span class="text-sm">🔧</span>
+                <span class="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400">Tools</span>
+              </div>
+              <ul id="specTools" class="space-y-1 text-xs"></ul>
+            </div>
+            <!-- permissions -->
+            <div class="rounded-xl border border-[#232a38] bg-[#0d1017] p-3.5">
+              <div class="flex items-center gap-1.5 mb-2">
+                <span class="text-sm">🛡️</span>
+                <span class="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400">Restricted</span>
+              </div>
+              <ul id="specRestricted" class="space-y-1 text-xs"></ul>
+            </div>
+          </div>
+
+          <!-- plan -->
+          <div>
+            <div class="text-[10px] font-bold uppercase tracking-[0.11em] text-slate-500 mb-1.5">Execution plan</div>
+            <ol id="specPlan" class="space-y-1.5"></ol>
+          </div>
+
+          <div class="flex items-center gap-3 pt-1">
+            <button id="deployBtn"
+              class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-sm font-semibold transition">
+              ▶ Deploy Agent
+            </button>
+            <button id="redesignBtn" class="px-3.5 py-2 rounded-lg border border-[#2b3342] hover:border-slate-600 text-slate-400 text-sm transition">
+              Re-design
+            </button>
+            <span class="text-[11px] text-slate-600 ml-auto">Least-privilege: only the tools above are callable.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ─── ACTIVITY TIMELINE + OUTPUT ─── -->
+    <section id="runArea" class="hidden grid lg:grid-cols-[minmax(0,1fr)_340px] gap-5 items-start">
+
+      <!-- left: answer + preview -->
+      <div class="space-y-5 min-w-0">
+        <div id="previewBox" class="hidden panel rounded-2xl overflow-hidden fade-in">
+          <div class="px-4 py-2.5 border-b border-[#1e2430] flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+              <span class="text-xs font-semibold text-slate-200">Sandbox Preview</span>
+              <span class="text-[10px] text-slate-600 mono" id="previewPath"></span>
+            </div>
+            <a id="previewOpen" target="_blank" class="text-[11px] text-blue-400 hover:text-blue-300">Open in new tab ↗</a>
+          </div>
+          <iframe id="previewFrame" class="w-full bg-white" style="height:460px;border:0"></iframe>
+        </div>
+
+        <!-- structured result (primary) -->
+        <div id="resultBox" class="hidden space-y-4 fade-in"></div>
+
+        <!-- markdown fallback, only if synthesis failed -->
+        <div id="answerBox" class="hidden panel rounded-2xl p-5 fade-in">
+          <div class="flex items-center gap-2 mb-2.5 pb-2.5 border-b border-[#1e2430]">
+            <span>✅</span>
+            <span class="text-xs font-bold uppercase tracking-[0.1em] text-slate-400">Result</span>
+          </div>
+          <div id="answerMd" class="md"></div>
+        </div>
+
+        <div id="artifactBox" class="hidden panel rounded-2xl p-4 fade-in">
+          <div class="text-[10px] font-bold uppercase tracking-[0.11em] text-slate-500 mb-2">Artifacts written</div>
+          <div id="artifactList" class="space-y-1"></div>
+        </div>
+      </div>
+
+      <!-- right: timeline -->
+      <div class="panel rounded-2xl overflow-hidden lg:sticky lg:top-[4.5rem]">
+        <div class="px-4 py-3 border-b border-[#1e2430] flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span id="runDot" class="w-1.5 h-1.5 rounded-full bg-blue-400 pulse-dot"></span>
+            <span class="text-xs font-bold uppercase tracking-[0.1em] text-slate-400">Activity Timeline</span>
+          </div>
+          <span id="runStats" class="text-[10px] text-slate-600 mono"></span>
+        </div>
+        <div class="h-1 bg-[#0d1017]">
+          <div id="runProgress" class="h-full transition-all duration-500" style="width:0%;background:var(--acc)"></div>
+        </div>
+        <div id="timeline" class="p-3 space-y-0 overflow-y-auto" style="max-height:540px"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ─────────── TAB: CONTROL CENTER ─────────── -->
+  <div id="tab-control" class="tabpane hidden p-6 max-w-[1180px] mx-auto">
+    <div class="flex items-baseline justify-between mb-4">
+      <div>
+        <h2 class="text-slate-100 font-semibold text-lg">Agent Control Center</h2>
+        <p class="text-xs text-slate-500 mt-0.5">Every agent in every organization, with live progress. Click a card to open its organization.</p>
+      </div>
+      <div class="text-right">
+        <div id="activeCount" class="text-2xl font-bold text-slate-100 mono">00</div>
+        <div class="text-[10px] uppercase tracking-wide text-slate-500">Active agents</div>
+        <div id="totalCount" class="text-[10px] text-slate-600 mono mt-0.5"></div>
+      </div>
+    </div>
+    <div id="runCards" class="grid md:grid-cols-2 gap-3"></div>
+    <div id="noRuns" class="panel rounded-2xl p-10 text-center">
+      <div class="text-3xl mb-2 opacity-40">🤖</div>
+      <div class="text-sm text-slate-400 font-medium">No agents deployed yet</div>
+      <div class="text-xs text-slate-600 mt-1">Give the workbench a goal to deploy your first agent.</div>
+    </div>
+  </div>
+
+  <!-- ─────────── TAB: REPORTS ─────────── -->
+  <div id="tab-reports" class="tabpane hidden p-6 max-w-[1180px] mx-auto">
+    <div class="flex items-baseline justify-between mb-4">
+      <div>
+        <h2 class="text-slate-100 font-semibold text-lg">Reports <span class="text-slate-500 font-normal">·</span> <span id="reportsOrg" style="color:var(--acc)"></span></h2>
+        <p class="text-xs text-slate-500 mt-0.5">This organization's reports only, generated locally in <span id="reportsPath" class="mono">storage/orgs/</span>.</p>
+      </div>
+      <button onclick="loadReports()" class="text-xs text-blue-400 hover:text-blue-300">Refresh</button>
+    </div>
+    <div class="grid lg:grid-cols-[300px_minmax(0,1fr)] gap-4 items-start">
+      <div id="reportList" class="space-y-1.5"></div>
+      <div id="reportView" class="panel rounded-2xl p-5 md min-h-[200px]">
+        <p class="text-sm text-slate-600">Select a report to read it.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─────────── TAB: AUDIT ─────────── -->
+  <div id="tab-audit" class="tabpane hidden p-6 max-w-[1180px] mx-auto">
+    <div class="flex items-baseline justify-between mb-4">
+      <div>
+        <h2 class="text-slate-100 font-semibold text-lg">Audit Trail</h2>
+        <p class="text-xs text-slate-500 mt-0.5">Append-only record of every action, in <span class="mono">storage/audit.jsonl</span>.</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <div class="flex rounded-lg border border-[#232a38] overflow-hidden text-[11px]">
+          <button id="auditScopeOrg" onclick="setAuditScope(false)" class="px-2.5 py-1.5"></button>
+          <button id="auditScopeAll" onclick="setAuditScope(true)" class="px-2.5 py-1.5">All organizations</button>
+        </div>
+        <button onclick="loadAudit()" class="text-xs text-blue-400 hover:text-blue-300">Refresh</button>
+      </div>
+    </div>
+    <div class="panel rounded-2xl overflow-hidden">
+      <table class="w-full text-xs">
+        <thead>
+          <tr class="bg-[#161b25] text-slate-400">
+            <th class="text-left px-4 py-2.5 font-semibold">Time</th>
+            <th class="text-left px-4 py-2.5 font-semibold">Organization</th>
+            <th class="text-left px-4 py-2.5 font-semibold">Run</th>
+            <th class="text-left px-4 py-2.5 font-semibold">Event</th>
+            <th class="text-left px-4 py-2.5 font-semibold">Detail</th>
+          </tr>
+        </thead>
+        <tbody id="auditBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  </main>
+</div>
+
+<!-- ══════════════════════════ APPROVAL GATE ══════════════════════════ -->
+<div id="approvalModal" class="hidden fixed inset-0 z-50 grid place-items-center p-4" style="background:rgba(3,5,9,.82)">
+  <div class="panel rounded-2xl max-w-md w-full overflow-hidden fade-in" style="border-color:#5b3a10">
+    <div class="px-5 py-3.5 border-b border-[#2a2015] flex items-center gap-2.5" style="background:#1d1608">
+      <span class="text-lg">⚠️</span>
+      <div>
+        <div class="text-amber-300 font-semibold text-sm">Human Approval Required</div>
+        <div class="text-[10px] text-amber-500/70 uppercase tracking-wide">Risk: High</div>
+      </div>
+    </div>
+    <div class="p-5 space-y-3.5">
+      <div id="apOrg" class="text-[11px] text-slate-400"></div>
+      <div>
+        <div class="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500 mb-1">The agent wants to</div>
+        <div id="apAction" class="text-sm font-semibold text-slate-100"></div>
+      </div>
+      <div>
+        <div class="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500 mb-1">Why this needs approval</div>
+        <div id="apReason" class="text-xs text-slate-400 leading-relaxed"></div>
+      </div>
+      <div id="apArgsWrap" class="hidden">
+        <div class="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500 mb-1">Parameters</div>
+        <pre id="apArgs" class="mono text-[10.5px] bg-[#0b0e14] border border-[#232a38] rounded-lg p-2.5 text-slate-400 overflow-x-auto"></pre>
+      </div>
+      <div class="flex gap-2.5 pt-1">
+        <button id="apApprove" class="flex-1 px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition">Approve</button>
+        <button id="apReject"  class="flex-1 px-4 py-2.5 rounded-lg border border-[#3a2020] bg-red-950/30 hover:bg-red-950/60 text-red-300 text-sm font-semibold transition">Reject</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ═══════════════════════════════ STATE ═══════════════════════════════
+   Every organization is its own environment: its own workspace files, goal
+   draft, designed agent, run timeline, workflow progress and result.
+   Switching organization swaps the whole view. A run keeps going in the
+   background in the organization that started it and never leaks into
+   another one. The Control Center is the only place that shows them all.
+   ═════════════════════════════════════════════════════════════════════ */
+const S = {
+  cfg: null,
+  sectors: [],
+  active: 'it',
+  tab: 'workbench',
+  orgs: {},        // "org:worktype" -> session state (goal, agent, run, result)
+  type: {},        // org id -> chosen work type id, or null
+  files: {},       // org id -> that organization's workspace listing
+  runs: [],        // every run in every organization (Control Center)
+  approvals: [],   // human approval requests waiting, from any organization
+  auditAll: false,
+};
+
+const ACCENT = { violet:'#8b5cf6', emerald:'#10b981', amber:'#f59e0b', orange:'#f97316', sky:'#0ea5e9', rose:'#f43f5e' };
+
+const $  = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const enc = encodeURIComponent;
+// Model output can echo text from uploaded documents, so it is sanitized
+// before it becomes HTML.
+const md = t => window.DOMPurify ? DOMPurify.sanitize(marked.parse(t || '')) : esc(t);
+
+// A session is one organization working on one type of data.
+const curKey = () => S.type[S.active] ? `${S.active}:${S.type[S.active]}` : null;
+
+function org(key = curKey()){
+  if (!S.orgs[key]){
+    const [orgId, typeId] = key.split(':');
+    S.orgs[key] = { id:key, orgId, typeId, goal:'', spec:null, designing:false, running:false,
+                    run:null, events:[], stages:{}, error:'' };
+  }
+  return S.orgs[key];
+}
+const sectorOf = id => S.sectors.find(s => s.id === id) || S.sectors[0];
+const accentOf = id => ACCENT[sectorOf(id)?.accent] || '#3b82f6';
+const typeOf = o => sectorOf(o.orgId).work_types.find(w => w.id === o.typeId);
+const curType = () => S.type[S.active] ? sectorOf(S.active).work_types.find(w => w.id === S.type[S.active]) : null;
+const inType = (name, w) => !w || w.extensions.includes('*')
+  || w.extensions.includes(('.' + name.split('.').pop()).toLowerCase());
+const extText = w => w.extensions.includes('*') ? 'any file type' : w.extensions.join(' ');
+
+/* ═══════════════════════════════ BOOT ═══════════════════════════════ */
+async function boot(){
+  try {
+    const r = await fetch('/api/config');
+    S.cfg = await r.json();
+    S.sectors = S.cfg.sectors;
+    renderBoundary();
+    pickSector(S.sectors[0].id);
+  } catch(e){
+    showErr('Could not reach the Citadel server. Is uvicorn running on port 8000?');
+  }
+}
+
+function renderBoundary(){
+  const p = S.cfg.provider;
+  // Capability tiers only; no model, provider or endpoint reaches the browser.
+  $('modelText').textContent = p.engines.map(e => e.name).join('  ·  ');
+  $('modelText').title = p.engines.map(e => `${e.name}\n   ${e.handles}`).join('\n');
+  pollRuntime();
+}
+
+// Which runtime is serving work right now. Polled, because it changes as the
+// network and the on-premise engine come and go.
+const RT_BADGE = {
+  ready:      { b:'#1d3550', bg:'#0d1620', dot:'bg-sky-400',               c:'text-sky-300' },
+  on_premise: { b:'#14432f', bg:'#0c1a14', dot:'bg-emerald-400',           c:'text-emerald-300' },
+  none:       { b:'#4c1d1d', bg:'#1f0f10', dot:'bg-red-400 pulse-dot',     c:'text-red-300' },
+};
+
+async function pollRuntime(){
+  try { S.rt = await (await fetch('/api/runtime')).json(); } catch { S.rt = null; }
+  const st = S.rt ? S.rt.active : 'none', y = RT_BADGE[st] || RT_BADGE.none;
+  const box = $('boundary'), txt = $('boundaryText'), dot = box.querySelector('span');
+  box.style.borderColor = y.b; box.style.background = y.bg;
+  dot.className = `w-1.5 h-1.5 rounded-full ${y.dot}`;
+  txt.className = `font-medium ${y.c}`;
+  txt.textContent =
+      st === 'ready'      ? 'CITADEL ENGINE · ready'
+    : st === 'on_premise' ? 'CITADEL ENGINE · offline mode'
+    : S.rt              ? 'ENGINE NOT AVAILABLE'
+    :                      'SERVER NOT REACHABLE';
+  box.title = S.rt ? S.rt.policy : 'The Citadel server is not reachable.';
+}
+setInterval(pollRuntime, 15000);
+
+/* ═══════════════════════ SWITCHING ORGANIZATION ═══════════════════════ */
+function saveDraft(){ if (curKey()) org().goal = $('goalInput').value; }   // a draft stays with its session
+
+function pickSector(id, typeId){
+  saveDraft();
+  S.active = id;
+  if (typeId !== undefined) S.type[id] = typeId;
+  const s = sectorOf(id), col = accentOf(id);
+  document.documentElement.style.setProperty('--acc', col);
+  document.documentElement.style.setProperty('--acc-soft', col + '1f');
+
+  renderSectors();
+  renderOrgBanner();
+  $('wsPath').textContent = `storage/orgs/${s.id}/`;
+  renderWorkArea();
+  loadFiles();
+  if (S.tab === 'reports') loadReports();
+  if (S.tab === 'audit')   loadAudit();
+}
+
+function pickType(typeId){
+  saveDraft();
+  S.type[S.active] = typeId;
+  renderWorkArea();
+}
+
+function clearType(){
+  saveDraft();
+  S.type[S.active] = null;
+  renderWorkArea();
+}
+
+// Code lives only in IT; other organizations get a pointer to it.
+function openCodeInIT(){ pickSector('it', 'code'); }
+
+function renderSectors(){
+  $('sectorList').innerHTML = S.sectors.map(s => {
+    const on = s.id === S.active, col = ACCENT[s.accent] || '#3b82f6';
+    const running = Object.values(S.orgs).some(x => x.orgId === s.id && x.running);
+    const last = S.runs.find(r => r.org === s.id);
+    let badge = '';
+    if (running) badge = `<span class="text-[9px] px-1.5 py-px rounded mono shrink-0" style="color:${col};background:${col}22">running</span>`;
+    else if (last && last.status === 'complete') badge = `<span class="text-[10px] text-emerald-400 shrink-0" title="last run completed">✓</span>`;
+    else if (last && last.status === 'failed') badge = `<span class="text-[10px] text-red-400 shrink-0" title="last run failed">!</span>`;
+    return `<button onclick="pickSector('${s.id}')" class="w-full text-left px-3 py-2.5 rounded-xl border transition"
+      style="border-color:${on?col+'66':'#1e2430'};background:${on?col+'12':'transparent'}">
+      <div class="flex items-center gap-2">
+        <span class="text-base">${s.icon}</span>
+        <div class="min-w-0 flex-1">
+          <div class="text-[12.5px] font-semibold truncate" style="color:${on?'#e8edf5':'#94a3b8'}">${esc(s.name)}</div>
+          <div class="text-[9.5px] text-slate-600 truncate">${esc(s.tagline)}</div>
+        </div>
+        ${badge}
+        ${on?`<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${col}"></span>`:''}
+      </div></button>`;
+  }).join('');
+}
+
+function renderOrgBanner(){
+  const s = sectorOf(S.active);
+  $('orgIcon').textContent = s.icon;
+  $('orgName').textContent = s.name;
+  $('orgTagline').textContent = s.tagline;
+  $('orgPath').textContent = `storage/orgs/${s.id}/`;
+}
+
+function renderTypeOptions(){
+  const s = sectorOf(S.active);
+  const card = w => {
+    const sess = S.orgs[`${s.id}:${w.id}`];
+    const note = sess && sess.running ? '<span class="text-[9.5px] mono" style="color:var(--acc)">running</span>'
+      : sess && sess.run && sess.run.status === 'complete' ? '<span class="text-[9.5px] text-emerald-400">✓ last run done</span>' : '';
+    return `<button onclick="pickType('${w.id}')" class="text-left rounded-xl border border-[#232a38] bg-[#0d1017] p-4 transition hover:brightness-125"
+        onmouseover="this.style.borderColor='var(--acc)'" onmouseout="this.style.borderColor='#232a38'">
+      <div class="flex items-start justify-between"><div class="text-2xl mb-2">${w.icon}</div>${note}</div>
+      <div class="text-[13.5px] font-semibold text-slate-100">${esc(w.label)}</div>
+      <div class="text-[11px] text-slate-500 mt-0.5 leading-snug">${esc(w.description)}</div>
+      <div class="text-[9.5px] mono text-slate-600 mt-2 leading-relaxed">${extText(w)}</div>
+    </button>`;
+  };
+  let html = s.work_types.map(card).join('');
+  if (!s.work_types.some(w => w.id === 'code')){
+    html += `<button onclick="openCodeInIT()" class="text-left rounded-xl border border-dashed border-[#232a38] p-4 opacity-60 hover:opacity-90 transition">
+      <div class="text-2xl mb-2 grayscale">💻</div>
+      <div class="text-[13.5px] font-semibold text-slate-400">Code</div>
+      <div class="text-[11px] text-slate-500 mt-0.5 leading-snug">Only available in the IT / Software and Others organizations.</div>
+      <div class="text-[10.5px] text-blue-400 mt-2">Open in IT / Software →</div>
+    </button>`;
+  }
+  $('typeOptions').innerHTML = html;
+}
+
+// Everything below the banner depends on the chosen work type.
+function renderWorkArea(){
+  const s = sectorOf(S.active), w = curType();
+  renderTypeOptions();
+  $('typePicker').classList.toggle('hidden', !!w);
+  $('typeMeta').classList.toggle('hidden', !w);
+  $('goalSection').classList.toggle('hidden', !w);
+  $('wsTitle').textContent = w ? `${s.name} · ${w.label}` : `${s.name} workspace`;
+  $('fileInput').accept = w && !w.extensions.includes('*') ? w.extensions.join(',') : '';
+  $('dzText').textContent = w ? 'Drop files or click' : 'Choose a work type first';
+  $('dzHint').textContent = w ? extText(w) : 'Uploads are tied to a work type';
+  renderFiles();
+  if (!w){
+    hideErr();
+    $('specCard').classList.add('hidden');
+    $('runArea').classList.add('hidden');
+    return;
+  }
+  $('typeChip').textContent = `${w.icon} ${w.label}`;
+  $('goalTitle').textContent = `Give the ${s.name} agent a goal`;
+  $('goalInput').value = org().goal;
+  $('goalInput').placeholder = 'e.g. ' + (w.goals[0] || '');
+
+  const cat = Object.fromEntries(S.cfg.tools.map(t => [t.name, t]));
+  $('orgTools').innerHTML = w.tools.map(n => {
+    const t = cat[n]; if (!t) return '';
+    const gated = t.risk === 'high';
+    return `<span class="text-[10.5px] px-2 py-1 rounded-md border border-[#252d3b] bg-[#0f131b] text-slate-400">${esc(t.label)}${gated ? ' <span style="color:#fbbf24">· gated</span>' : ''}</span>`;
+  }).join('');
+
+  $('goalChips').innerHTML = w.goals.map(g =>
+    `<button onclick="useGoal(this)" data-g="${esc(g)}"
+      class="text-[10.5px] px-2.5 py-1.5 rounded-lg border border-[#252d3b] bg-[#0f131b] hover:text-slate-200 text-slate-500 transition text-left">
+      ${esc(g.length > 62 ? g.slice(0,62)+'…' : g)}</button>`).join('');
+  restoreView();
+}
+
+function useGoal(btn){ $('goalInput').value = btn.dataset.g; org().goal = btn.dataset.g; $('goalInput').focus(); }
+
+/* ═══════════════════════════ WORKFLOW STRIP ═══════════════════════════
+   Stages light up only when the matching tool actually runs. Stages the
+   agent never used end as "skipped" rather than being shown as done.      */
+const STAGE_STYLE = {
+  pending: { b:'#232a38', bg:'transparent', c:'#64748b', mark:'' },
+  active:  { b:'var(--acc)', bg:'var(--acc-soft)', c:'#e8edf5', mark:'<span class="w-1.5 h-1.5 rounded-full pulse-dot" style="background:var(--acc)"></span>' },
+  done:    { b:'#14432f', bg:'#0c1a14', c:'#6ee7b7', mark:'✓' },
+  failed:  { b:'#4c1d1d', bg:'#2a1214', c:'#fca5a5', mark:'✕' },
+  skipped: { b:'#1e2430', bg:'transparent', c:'#475569', mark:'–' },
+};
+
+function renderWorkflow(){
+  if (!curKey()) return;
+  const o = org(), w = typeOf(o);
+  // Optional stages (e.g. "Edit file") appear only when that step actually happens.
+  const shown = w.workflow.map((st, i) => ({ st, state: o.stages[i] || 'pending' }))
+    .filter(x => !x.st.optional || ['active','done','failed'].includes(x.state));
+  $('workflow').innerHTML = shown.map(({ st, state }, i) => {
+    const y = STAGE_STYLE[state];
+    return `<div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-medium"
+      style="border-color:${y.b};background:${y.bg};color:${y.c}${state==='skipped'?';border-style:dashed':''}"
+      title="${state === 'skipped' ? 'not used in this run' : state}">
+      <span class="mono text-[9.5px] opacity-60">${i+1}</span>${esc(st.label)}
+      ${y.mark ? `<span class="text-[10px]">${y.mark}</span>` : ''}</div>`;
+  }).join('<span class="text-slate-700 text-xs">→</span>');
+}
+
+function stage(o, key, state){
+  typeOf(o).workflow.forEach((st, i) => {
+    if (!st.match.includes(key)) return;
+    const cur = o.stages[i];
+    if (state === 'active' && (cur === 'done' || cur === 'failed')) return;
+    o.stages[i] = state;
+  });
+}
+
+function closeStages(o, finalState){
+  typeOf(o).workflow.forEach((_, i) => {
+    const cur = o.stages[i];
+    if (cur === 'active') o.stages[i] = finalState;
+    else if (!cur || cur === 'pending') o.stages[i] = finalState === 'failed' ? 'pending' : 'skipped';
+  });
+}
+
+/* ═══════════════════════════════ FILES ═══════════════════════════════ */
+const KIND_ICON = { image:'🖼️', data:'📊', code:'📘', document:'📄' };
+const fmtSize = b => b < 1024 ? b+' B' : b < 1048576 ? (b/1024).toFixed(0)+' KB' : (b/1048576).toFixed(1)+' MB';
+
+async function loadFiles(){
+  const id = S.active;
+  try {
+    const r = await fetch('/api/files?sector=' + enc(id));
+    S.files[id] = (await r.json()).files;
+  } catch { return; }
+  if (id === S.active) renderFiles();
+}
+
+function renderFiles(){
+  const w = curType();
+  const files = (S.files[S.active] || []).filter(f => inType(f.name, w));
+  $('fileCount').textContent = files.length;
+  $('fileList').innerHTML = files.length === 0
+    ? `<div class="text-[10px] text-slate-700 text-center py-2">${w ? `no ${esc(w.label.toLowerCase())} files yet` : 'no files in this organization yet'}</div>`
+    : files.map(f => `
+      <div class="group flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-[#151a23] transition">
+        <span class="text-[11px]">${KIND_ICON[f.kind]||'📄'}</span>
+        <div class="min-w-0 flex-1">
+          <div class="text-[11px] text-slate-300 truncate" title="${esc(f.name)}">${esc(f.name)}</div>
+          <div class="text-[9px] text-slate-600 mono">${f.kind} · ${fmtSize(f.size)}</div>
+        </div>
+        <a href="/api/files/${enc(f.name)}/download?sector=${enc(S.active)}" title="Download"
+           class="opacity-0 group-hover:opacity-100 text-slate-600 hover:text-blue-400 text-[11px] leading-none transition">↓</a>
+        <button data-name="${esc(f.name)}" onclick="delFile(this.dataset.name)" class="opacity-0 group-hover:opacity-100 text-slate-600 hover:text-red-400 text-sm leading-none transition">×</button>
+      </div>`).join('');
+}
+
+async function upload(fileList){
+  if (!fileList || !fileList.length) return;
+  const id = S.active, w = curType();
+  if (!w){ showErr('Choose a work type before uploading files.'); return; }
+  const fd = new FormData();
+  for (const f of fileList) fd.append('files', f);
+  const r = await fetch(`/api/upload?sector=${enc(id)}&work_type=${enc(w.id)}`, { method:'POST', body:fd });
+  const j = await r.json();
+  if (!r.ok){ showErr(j.detail || 'upload failed'); return; }
+  S.files[id] = j.files;
+  if (id === S.active) renderFiles();
+}
+
+async function delFile(name){
+  const id = S.active;
+  const r = await fetch(`/api/files/${enc(name)}?sector=${enc(id)}`, { method:'DELETE' });
+  if (!r.ok) return;
+  S.files[id] = (await r.json()).files;
+  if (id === S.active) renderFiles();
+}
+
+$('fileInput').addEventListener('change', e => { upload(e.target.files); e.target.value=''; });
+const dz = $('dropzone');
+['dragenter','dragover'].forEach(ev => dz.addEventListener(ev, e => {
+  e.preventDefault(); dz.classList.add('border-blue-500','bg-blue-500/5');
+}));
+['dragleave','drop'].forEach(ev => dz.addEventListener(ev, e => {
+  e.preventDefault(); dz.classList.remove('border-blue-500','bg-blue-500/5');
+}));
+dz.addEventListener('drop', e => upload(e.dataTransfer.files));
+
+/* ═══════════════════════════ GOAL → AGENT ═══════════════════════════ */
+$('designBtn').addEventListener('click', design);
+$('redesignBtn').addEventListener('click', design);
+$('goalInput').addEventListener('input', () => { if (curKey()) org().goal = $('goalInput').value; });
+$('goalInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) design();
+});
+
+async function design(){
+  if (!curKey()) return;
+  const o = org();
+  const goal = $('goalInput').value.trim();
+  if (!goal || o.designing || o.running) return;
+  o.goal = goal; o.designing = true; o.error = '';
+  hideErr(); syncButtons();
+  $('specCard').classList.add('hidden');
+  try {
+    const r = await fetch('/api/propose', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ goal, sector: o.orgId, work_type: o.typeId })
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || 'proposal failed');
+    // A new agent for this organization replaces its previous run view.
+    o.spec = j; o.events = []; o.stages = {}; o.run = null;
+  } catch(e){
+    o.error = e.message;
+  } finally {
+    o.designing = false;
+    if (o.id === curKey()){
+      restoreView();
+      if (o.error) showErr(o.error);
+      if (o.spec) $('specCard').scrollIntoView({ behavior:'smooth', block:'nearest' });
+    }
+  }
+}
+
+function syncButtons(){
+  if (!curKey()) return;
+  const o = org();
+  $('designBtn').disabled = o.designing || o.running;
+  $('designSpinner').classList.toggle('hidden', !o.designing);
+  $('designLabel').textContent = o.designing ? 'Designing…' : 'Design Agent';
+  $('deployBtn').disabled = o.running;
+  $('deployBtn').textContent = o.running ? 'Agent running…' : '▶ Deploy Agent';
+  $('redesignBtn').disabled = o.designing || o.running;
+}
+
+function renderSpec(sp){
+  $('specName').textContent = sp.agent_name;
+  $('specSector').textContent = `${sp.sector_name} · ${sp.work_label}`;
+  $('specObjective').textContent = sp.objective;
+  $('specOutput').textContent = sp.output ? sp.output.label : '—';
+
+  $('specKnowledge').innerHTML = (sp.knowledge.length ? sp.knowledge : ['(no workspace files required)'])
+    .map(k => `<li class="flex items-start gap-1.5"><span class="text-emerald-500 mt-px">✓</span><span class="text-slate-400 break-all">${esc(k)}</span></li>`).join('');
+
+  $('specTools').innerHTML = sp.tools.map(t =>
+    `<li class="flex items-start gap-1.5">
+       <span class="text-emerald-500 mt-px">✓</span>
+       <span class="text-slate-400">${esc(t.label)}
+       ${t.risk==='high' ? `<span class="ml-1 text-[9px] px-1 py-px rounded" style="background:#3f2b1a;color:#fbbf24">gated</span>`:''}
+       </span></li>`).join('');
+
+  const denied = sp.denied_tools.map(t => `<li class="flex items-start gap-1.5"><span class="text-red-500/80 mt-px">✗</span><span class="text-slate-500">${esc(t.label)}</span></li>`).join('');
+  const restricted = sp.restricted.map(r => `<li class="flex items-start gap-1.5"><span class="text-red-500/80 mt-px">✗</span><span class="text-slate-500">${esc(r)}</span></li>`).join('');
+  $('specRestricted').innerHTML = restricted + denied;
+
+  $('specPlan').innerHTML = sp.plan.map((p,i) =>
+    `<li class="flex items-start gap-2.5">
+       <span class="shrink-0 w-[18px] h-[18px] rounded-md bg-[#1b2130] text-[10px] mono text-slate-500 grid place-items-center mt-px">${i+1}</span>
+       <span class="text-xs text-slate-400 leading-relaxed">${esc(p)}</span></li>`).join('');
+
+  $('specCard').classList.remove('hidden');
+}
+
+/* ═══════════════════════════ VIEW RESTORE ═══════════════════════════ */
+function resetRunPanes(){
+  $('timeline').innerHTML = '';
+  $('answerBox').classList.add('hidden');
+  $('resultBox').classList.add('hidden');
+  $('resultBox').innerHTML = '';
+  $('previewBox').classList.add('hidden');
+  $('previewFrame').removeAttribute('src');
+  $('artifactBox').classList.add('hidden');
+  $('runProgress').style.width = '0%';
+  $('runDot').className = 'w-1.5 h-1.5 rounded-full bg-blue-400 pulse-dot';
+  $('runStats').textContent = '';
+}
+
+// Rebuild the workbench from this organization's own state only.
+function restoreView(){
+  if (!curKey()) return;
+  const o = org();
+  hideErr();
+  if (o.spec) renderSpec(o.spec); else $('specCard').classList.add('hidden');
+  resetRunPanes();
+  if (o.events.length || o.running){
+    $('runArea').classList.remove('hidden');
+    for (const ev of o.events) renderEvent(ev);
+    $('runProgress').style.width = (o.run ? o.run.progress : 0) + '%';
+    const last = o.events[o.events.length - 1];
+    if (!o.running && last && !['done','error'].includes(last.type))
+      $('runDot').className = 'w-1.5 h-1.5 rounded-full bg-slate-500';
+  } else {
+    $('runArea').classList.add('hidden');
+  }
+  renderWorkflow();
+  syncButtons();
+}
+
+/* ═══════════════════════════ DEPLOY & RUN ═══════════════════════════ */
+$('deployBtn').addEventListener('click', deploy);
+
+async function deploy(){
+  if (!curKey()) return;
+  const o = org();
+  if (!o.spec || o.running) return;
+  const s = sectorOf(o.orgId), w = typeOf(o);
+  o.running = true; o.events = []; o.stages = {}; o.error = '';
+  const entry = {
+    id:null, org:o.orgId, key:o.id, orgName:s.name, icon:s.icon, typeLabel:w.label, typeIcon:w.icon,
+    name:o.spec.agent_name,
+    goal:o.spec.goal, status:'running', progress:4, steps:0, tools:0,
+    seconds:null, findings:null,
+  };
+  o.run = entry;
+  S.runs.unshift(entry);
+  restoreView();
+  $('runProgress').style.width = '4%';
+  renderSectors(); renderRunCards();
+
+  try {
+    const res = await fetch('/api/run', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ spec: o.spec })
+    });
+    if (!res.ok || !res.body) throw new Error('could not start the agent run');
+
+    const reader = res.body.getReader(), dec = new TextDecoder();
+    let buf = '';
+    while (true){
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream:true });
+      const parts = buf.split('\n\n');
+      buf = parts.pop();
+      for (const p of parts){
+        const line = p.trim();
+        if (!line.startsWith('data:')) continue;
+        let ev; try { ev = JSON.parse(line.slice(5).trim()); } catch { continue; }
+        if (ev.type === 'eof') continue;
+        handleEvent(o, ev);        // `o` is fixed: events always land in the org that started the run
+      }
+    }
+  } catch(e){
+    o.error = e.message;
+    entry.status = 'failed';
+    if (o.id === curKey()) showErr(e.message);
+  } finally {
+    o.running = false;
+    if (entry.status === 'running') entry.status = 'stopped';
+    S.approvals = S.approvals.filter(a => a.key !== o.id);
+    showNextApproval();
+    renderSectors(); renderRunCards();
+    if (o.id === curKey()){
+      syncButtons();
+      loadFiles();                       // an edit adds its copy to the workspace
+      if (S.tab === 'audit') loadAudit();
+      if (S.tab === 'reports') loadReports();
+    }
+  }
+}
+
+function handleEvent(o, ev){
+  o.events.push(ev);
+  applyState(o, ev);
+  if (ev.type === 'approval_required') queueApproval(o, ev);
+  if (ev.type === 'runtime') pollRuntime();
+  if (ev.type === 'approval_result'){
+    S.approvals = S.approvals.filter(a => !(a.key === o.id && a.tool === ev.tool));
+    showNextApproval();
+  }
+  if (o.id === curKey()){
+    renderEvent(ev);
+    if (o.run) $('runProgress').style.width = o.run.progress + '%';
+    renderWorkflow();
+  }
+  if (['run_start','done','error'].includes(ev.type)){ renderSectors(); if (o.orgId === S.active && !curKey()) renderTypeOptions(); }
+  renderRunCards();
+}
+
+// State changes (progress, counters, workflow). No DOM here.
+function applyState(o, ev){
+  const e = o.run;
+  if (!e) return;
+  const bump = n => { e.progress = Math.min(96, e.progress + n); };
+  switch(ev.type){
+    case 'run_start':    e.id = ev.run_id; bump(6); break;
+    case 'route':        bump(4); break;
+    case 'runtime':      e.runtime = ev.runtime; break;
+    case 'thinking':     e.steps = ev.step; bump(4); if (ev.step === 1) stage(o, '@plan', 'active'); break;
+    case 'plan':         stage(o, '@plan', 'active'); break;
+    case 'tool_start':   stage(o, '@plan', 'done'); stage(o, ev.tool, 'active'); bump(5); break;
+    case 'tool_end':     e.tools++; stage(o, ev.tool, ev.ok ? 'done' : 'failed'); bump(4); break;
+    case 'approval_required': stage(o, '@approval', 'active'); break;
+    case 'approval_result':   stage(o, '@approval', ev.approved ? 'done' : 'failed'); break;
+    case 'synthesizing': stage(o, '@result', 'active'); bump(4); break;
+    case 'result':       e.findings = (ev.result.findings || []).length; stage(o, '@result', 'done'); bump(10); break;
+    case 'answer':       stage(o, '@result', 'done'); bump(10); break;
+    case 'output': {
+      const out = ev.output;
+      e.findings = out.report ? out.report.findings.length
+        : (out.parts || []).filter(p => p.type === 'findings').reduce((n, p) => n + p.items.length, 0) || null;
+      stage(o, '@result', out.blocked ? 'failed' : 'done'); bump(10); break;
+    }
+    case 'done':         e.status = 'complete'; e.progress = 100; e.seconds = ev.seconds; closeStages(o, 'done'); break;
+    case 'error':        e.status = 'failed'; closeStages(o, 'failed'); break;
+  }
+}
+
+/* ═══════════════════════════ TIMELINE ═══════════════════════════ */
+const STEP_ICON = {
+  run_start:'🎯', route:'🔀', rt_local:'🛡️', synthesizing:'📐', result:'✅', output:'📦', thinking:'🧠', plan:'📋',
+  tool_start:'⚙️', tool_end:'✓', denied:'🚫', approval_required:'⚠️', approval_result:'🔓',
+  preview:'🌐', answer:'✅', done:'🏁', error:'❌',
+};
+
+// DOM for one event. Used live and when replaying an organization's history.
+function renderEvent(ev){
+  switch(ev.type){
+    case 'run_start':
+      addStep(ev, `Goal received — agent <b class="text-slate-200">${esc(ev.agent)}</b> deployed with ${ev.allowed.length} tool(s)`);
+      break;
+    case 'runtime':
+      if (ev.runtime === 'on_premise')
+        addStep({ ...ev, type: 'rt_local' }, 'Running in <b class="text-slate-200">offline mode</b> on this machine');
+      break;
+    case 'route':
+      addStep(ev, `Workload classified <b style="color:${ev.tier==='vision'?'#c084fc':'#60a5fa'}">${esc(ev.modality)}</b> → routed to <b class="text-slate-200">${esc(ev.engine)}</b><br/><span class="text-slate-600">${esc(ev.reason)}</span>`);
+      break;
+    case 'thinking':
+      addStep(ev, `Planning next action <span class="text-slate-600 mono">(step ${ev.step})</span>`);
+      break;
+    case 'plan':
+      addStep(ev, esc(ev.message));
+      break;
+    case 'tool_start': {
+      const tag = ev.modality === 'MULTIMODAL'
+        ? ` <span class="text-[9px] px-1.5 py-px rounded ml-1" style="background:#2a1f3d;color:#c084fc">VISION ENGINE</span>` : '';
+      addStep(ev, `<b class="text-slate-200">${esc(ev.label)}</b>${argHint(ev.args)}${tag}`);
+      break;
+    }
+    case 'tool_end':
+      addStep({...ev, type: ev.ok ? 'tool_end' : 'error'},
+        `${esc(ev.label)} — <span style="color:${ev.ok?'#34d399':'#f87171'}">${ev.ok?'completed':'failed'}</span>`,
+        ev.summary);
+      break;
+    case 'denied':
+      addStep(ev, `<span class="text-red-400">Permission denied:</span> ${esc(ev.reason)}`);
+      break;
+    case 'approval_required':
+      addStep(ev, `<span class="text-amber-300">Waiting for human approval</span> — ${esc(ev.label)}`);
+      break;
+    case 'approval_result':
+      addStep(ev, ev.approved
+        ? `<span class="text-emerald-400">Operator approved</span> ${esc(ev.tool)}`
+        : `<span class="text-red-400">Operator rejected</span> ${esc(ev.tool)}`);
+      break;
+    case 'preview':
+      showPreview(ev.url);
+      addStep(ev, `Preview served at <span class="mono text-blue-400">${esc(ev.url)}</span>`);
+      break;
+    case 'synthesizing':
+      addStep(ev, `Preparing the requested output${ev.label ? `: <b class="text-slate-200">${esc(ev.label)}</b>` : ''}`);
+      break;
+    case 'output':
+      renderOutput(ev.output);
+      addStep(ev, ev.output.blocked
+        ? `<span class="text-amber-300">Could not complete</span> — ${esc(ev.output.blocked)}`
+        : `Delivered <b class="text-slate-200">${esc(ev.output.label)}</b>`);
+      break;
+    case 'result':
+      renderResult(ev.result);
+      addStep(ev, `Structured result produced &mdash; <b class="text-slate-200">${(ev.result.findings||[]).length}</b> finding(s), status <b class="text-slate-200">${esc(ev.result.status)}</b>`);
+      break;
+    case 'answer':
+      $('answerMd').innerHTML = md(ev.content || '');
+      $('answerBox').classList.remove('hidden');
+      addStep(ev, 'Result produced (unstructured fallback)');
+      break;
+    case 'done': {
+      $('runProgress').style.width = '100%';
+      $('runDot').className = 'w-1.5 h-1.5 rounded-full bg-emerald-400';
+      const tk = (ev.usage.prompt_tokens||0) + (ev.usage.completion_tokens||0);
+      const sv = ev.served || {};
+      $('runStats').textContent = `${ev.seconds}s · ${tk.toLocaleString()} tokens`
+;
+      addStep(ev, `Task completed in ${ev.seconds}s`);
+      if (ev.artifacts && ev.artifacts.length && !$('codeView')) renderArtifacts(ev.artifacts, ev.run_id);
+      break;
+    }
+    case 'error':
+      $('runDot').className = 'w-1.5 h-1.5 rounded-full bg-red-400';
+      addStep(ev, `<span class="text-red-400">${esc(ev.message)}</span>`);
+      showErr(ev.message);
+      break;
+  }
+}
+
+/* ════════════════════ STRUCTURED RESULT RENDERER ════════════════════ */
+const SEV = {
+  critical:{c:'#f87171',bg:'#2a1214',b:'#4c1d1d',label:'CRITICAL'},
+  high:    {c:'#fb923c',bg:'#2a1a10',b:'#4a2a14',label:'HIGH'},
+  medium:  {c:'#fbbf24',bg:'#241d0c',b:'#40320f',label:'MEDIUM'},
+  low:     {c:'#60a5fa',bg:'#101c2e',b:'#1d3355',label:'LOW'},
+  info:    {c:'#94a3b8',bg:'#171c25',b:'#252d3b',label:'INFO'},
+};
+const STATUS = {
+  completed:{c:'#34d399',bg:'#0c2a1e',label:'COMPLETED'},
+  partial:  {c:'#fbbf24',bg:'#241d0c',label:'PARTIAL'},
+  blocked:  {c:'#f87171',bg:'#2a1214',label:'BLOCKED'},
+};
+
+function block(title, count, inner){
+  return `<section class="panel rounded-2xl overflow-hidden">
+    <div class="px-4 py-2.5 border-b border-[#1e2430] flex items-center gap-2">
+      <span class="text-[10px] font-bold uppercase tracking-[0.11em] text-slate-400">${esc(title)}</span>
+      ${count != null ? `<span class="text-[9.5px] mono px-1.5 py-px rounded bg-[#1b2130] text-slate-500">${count}</span>` : ''}
+    </div>
+    <div class="p-4">${inner}</div>
+  </section>`;
+}
+
+function bullets(items, color, icon){
+  return `<ul class="space-y-1.5">${items.map(x =>
+    `<li class="flex items-start gap-2 text-[12px] leading-relaxed">
+       <span class="shrink-0 mt-px" style="color:${color}">${icon}</span>
+       <span class="text-slate-400">${esc(x)}</span></li>`).join('')}</ul>`;
+}
+
+function renderResult(r){
+  const st = STATUS[r.status] || STATUS.completed;
+  const out = [];
+
+  // ── header: status, headline, summary ──
+  out.push(`<section class="panel rounded-2xl overflow-hidden">
+    <div class="px-5 py-3 border-b border-[#1e2430] flex items-center justify-between"
+         style="background:linear-gradient(90deg,#141924,#11141b)">
+      <span class="text-[10px] font-bold uppercase tracking-[0.11em] text-slate-400">Result</span>
+      <span class="text-[9.5px] font-bold px-2 py-1 rounded tracking-wide"
+            style="color:${st.c};background:${st.bg}">${st.label}</span>
+    </div>
+    <div class="p-5">
+      <h3 class="text-[17px] font-semibold text-slate-100 leading-snug mb-2">${esc(r.headline)}</h3>
+      <p class="text-[13px] text-slate-400 leading-relaxed">${esc(r.summary)}</p>
+    </div>
+  </section>`);
+
+  // ── metrics ──
+  if (r.metrics && r.metrics.length){
+    const tiles = r.metrics.map(m => {
+      const up = /^\+/.test(m.change), down = /^[-–−]/.test(m.change);
+      const col = up ? '#fb923c' : down ? '#60a5fa' : '#64748b';
+      return `<div class="rounded-xl border border-[#232a38] bg-[#0d1017] p-3.5">
+        <div class="text-[9.5px] uppercase tracking-wide text-slate-500 mb-1 truncate" title="${esc(m.label)}">${esc(m.label)}</div>
+        <div class="text-[19px] font-semibold text-slate-100 mono leading-none">${esc(m.value)}</div>
+        ${m.change ? `<div class="text-[10.5px] mono mt-1.5" style="color:${col}">${esc(m.change)}</div>` : ''}
+        ${m.note ? `<div class="text-[9.5px] text-slate-600 mt-1 leading-snug">${esc(m.note)}</div>` : ''}
+      </div>`;
+    }).join('');
+    out.push(block('Key metrics', r.metrics.length,
+      `<div class="grid grid-cols-2 md:grid-cols-3 gap-2.5">${tiles}</div>`));
+  }
+
+  // ── findings ──
+  if (r.findings && r.findings.length){
+    const needs = r.findings.filter(f => f.requires_review).length;
+    const cards = r.findings.map((f, i) => {
+      const s = SEV[f.severity] || SEV.info;
+      return `<div class="rounded-xl border p-3.5" style="border-color:${s.b};background:${s.bg}">
+        <div class="flex items-start gap-2.5 mb-1.5">
+          <span class="shrink-0 text-[9px] font-bold px-1.5 py-1 rounded tracking-wide mt-px"
+                style="color:${s.c};background:#00000055">${s.label}</span>
+          <div class="min-w-0 flex-1">
+            <div class="text-[13px] font-semibold text-slate-100 leading-snug">${esc(f.title)}</div>
+          </div>
+          ${f.requires_review ? `<span class="shrink-0 text-[9px] px-1.5 py-1 rounded"
+            style="color:#fbbf24;background:#241d0c">NEEDS REVIEW</span>` : ''}
+        </div>
+        ${f.detail ? `<p class="text-[12px] text-slate-400 leading-relaxed mb-2">${esc(f.detail)}</p>` : ''}
+        ${f.evidence ? `<div class="flex items-start gap-1.5 text-[10px] mono text-slate-500 pt-2 border-t"
+             style="border-color:${s.b}">
+             <span class="shrink-0 text-slate-600">EVIDENCE</span>
+             <span class="break-all">${esc(f.evidence)}</span></div>` : ''}
+      </div>`;
+    }).join('');
+    out.push(block(needs ? `Findings — ${needs} need human review` : 'Findings',
+      r.findings.length, `<div class="space-y-2.5">${cards}</div>`));
+  }
+
+  // ── extracted table ──
+  if (r.table){
+    const head = r.table.columns.map(c =>
+      `<th class="text-left px-3 py-2 font-semibold text-slate-300 whitespace-nowrap">${esc(c)}</th>`).join('');
+    const body = r.table.rows.map(row =>
+      `<tr class="border-t border-[#1a2029]">${row.map((c,i) =>
+        `<td class="px-3 py-1.5 ${i?'mono text-right':'text-slate-300'} text-slate-400 whitespace-nowrap">${esc(c)}</td>`
+      ).join('')}</tr>`).join('');
+    out.push(block(r.table.caption || 'Extracted data', r.table.rows.length,
+      `<div class="overflow-x-auto"><table class="w-full text-[11.5px]">
+         <thead class="bg-[#161b25]"><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`));
+  }
+
+  // ── actions / limitations / next steps ──
+  const cols = [];
+  if (r.actions_taken?.length) cols.push(block('Actions taken', r.actions_taken.length, bullets(r.actions_taken, '#34d399', '✓')));
+  if (r.limitations?.length)   cols.push(block('Limitations', r.limitations.length, bullets(r.limitations, '#94a3b8', '!')));
+  if (r.next_steps?.length)    cols.push(block('Recommended next steps', r.next_steps.length, bullets(r.next_steps, '#60a5fa', '→')));
+  if (cols.length){
+    out.push(`<div class="grid ${cols.length > 1 ? 'md:grid-cols-'+Math.min(cols.length,3) : ''} gap-4 items-start">${cols.join('')}</div>`);
+  }
+
+  $('resultBox').innerHTML = out.join('');
+  $('resultBox').classList.remove('hidden');
+}
+
+/* ══════════════════ REQUESTED-OUTPUT RENDERERS ══════════════════
+   Each output type has exactly one layout, and only the parts the operator
+   asked for are drawn.                                                    */
+function findingHTML(f){
+  const s = SEV[f.severity] || SEV.info;
+  return `<div class="rounded-xl border p-3.5" style="border-color:${s.b};background:${s.bg}">
+    <div class="flex items-start gap-2.5 mb-1.5">
+      <span class="shrink-0 text-[9px] font-bold px-1.5 py-1 rounded tracking-wide mt-px" style="color:${s.c};background:#00000055">${s.label}</span>
+      <div class="text-[13px] font-semibold text-slate-100 leading-snug">${esc(f.title)}</div>
+    </div>
+    ${f.detail ? `<p class="text-[12px] text-slate-400 leading-relaxed mb-2">${esc(f.detail)}</p>` : ''}
+    ${f.evidence ? `<div class="flex items-start gap-1.5 text-[10px] mono text-slate-500 pt-2 border-t" style="border-color:${s.b}">
+      <span class="shrink-0 text-slate-600">EVIDENCE</span><span class="break-all">${esc(f.evidence)}</span></div>` : ''}
+  </div>`;
+}
+
+function tableHTML(t){
+  const head = t.columns.map(c => `<th class="text-left px-3 py-2 font-semibold text-slate-300 whitespace-nowrap">${esc(c)}</th>`).join('');
+  const body = t.rows.map(row => `<tr class="border-t border-[#1a2029]">${row.map(c =>
+    `<td class="px-3 py-1.5 text-slate-400 whitespace-nowrap">${esc(c)}</td>`).join('')}</tr>`).join('');
+  return `<div class="overflow-x-auto"><table class="w-full text-[11.5px]">
+    <thead class="bg-[#161b25]"><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+function metricsHTML(items){
+  return `<div class="grid grid-cols-2 md:grid-cols-3 gap-2.5">${items.map(m => `
+    <div class="rounded-xl border border-[#232a38] bg-[#0d1017] p-3.5">
+      <div class="text-[9.5px] uppercase tracking-wide text-slate-500 mb-1 truncate">${esc(m.label)}</div>
+      <div class="text-[19px] font-semibold text-slate-100 mono leading-none">${esc(m.value)}</div>
+      ${m.change ? `<div class="text-[10.5px] mono mt-1.5 text-slate-400">${esc(m.change)}</div>` : ''}
+    </div>`).join('')}</div>`;
+}
+
+function renderPart(p){
+  switch(p.type){
+    case 'answer':
+      return `<section class="panel rounded-2xl p-5">
+        <div class="text-[15px] text-slate-100 leading-relaxed">${esc(p.text)}</div>
+        ${p.source ? `<div class="text-[10.5px] mono text-slate-500 mt-2.5">Source: ${esc(p.source)}</div>` : ''}
+      </section>`;
+    case 'summary':    return block('Summary', null, `<div class="md">${md(p.text)}</div>`);
+    case 'text':       return `<section class="panel rounded-2xl p-5"><div class="md">${md(p.text)}</div></section>`;
+    case 'document':   return block(p.title || 'Document', null, `<div class="md">${md(p.body)}</div>`);
+    case 'table':      return block(p.caption || 'Table', p.rows.length, tableHTML(p));
+    case 'findings':   return block('Findings', p.items.length, `<div class="space-y-2.5">${p.items.map(findingHTML).join('')}</div>`);
+    case 'metrics':    return block('Key metrics', p.items.length, metricsHTML(p.items));
+    case 'next_steps': return block('Next steps', p.items.length, bullets(p.items, '#60a5fa', '→'));
+  }
+  return '';
+}
+
+/* ── edited file: the file itself, what changed, and a download ── */
+function renderEdits(out){
+  $('resultBox').innerHTML = out.edits.map(e => {
+    const url = `/api/files/${enc(e.output_name)}/download?sector=${enc(e.sector)}`;
+    const p = e.preview || {};
+    const body = e.kind === 'table'
+      ? tableHTML(p) + (p.total_rows > p.rows.length
+          ? `<div class="text-[10.5px] text-slate-600 mt-2">Showing ${p.rows.length} of ${p.total_rows} rows. Download for the full file.</div>` : '')
+      : `<pre class="mono text-[11.5px] text-slate-300 bg-[#0b0e14] border border-[#1a2029] rounded-lg p-3 overflow-auto whitespace-pre-wrap" style="max-height:520px">${esc(p.text)}</pre>`;
+    return `<section class="panel rounded-2xl overflow-hidden">
+      <div class="px-4 py-2.5 border-b border-[#1e2430] flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-[10px] font-bold uppercase tracking-[0.11em] text-slate-400">Edited file</div>
+          <div class="text-[12.5px] mono text-slate-100 truncate">${esc(e.output_name)}
+            <span class="text-slate-600">· from ${esc(e.source)}, original kept</span></div>
+        </div>
+        <a href="${url}" class="shrink-0 text-[11px] px-2.5 py-1 rounded-md border border-[#2b3342] text-slate-300 hover:border-slate-500">Download</a>
+      </div>
+      <div class="p-4">
+        <div class="text-[12px] text-slate-300 mb-3">${esc(e.summary)}</div>
+        ${body}
+      </div>
+    </section>`;
+  }).join('');
+  $('resultBox').classList.remove('hidden');
+}
+
+function renderOutput(out){
+  if (out.mode === 'edit' && out.edits && out.edits.length) return renderEdits(out);
+  if ((out.mode === 'code' || out.mode === 'code_fix') && out.files && out.files.length) return renderCode(out);
+  if (out.mode === 'report' && out.report) return renderResult(out.report);
+  const html = [];
+  if (out.blocked){
+    html.push(`<section class="panel rounded-2xl p-5" style="border-color:#40320f;background:#1a160a">
+      <div class="text-[10px] font-bold uppercase tracking-[0.11em] text-amber-400 mb-1">Could not complete</div>
+      <p class="text-[13px] text-amber-100/90 leading-relaxed">${esc(out.blocked)}</p></section>`);
+  }
+  for (const part of (out.parts || [])) html.push(renderPart(part));
+  $('resultBox').innerHTML = html.join('');
+  $('resultBox').classList.remove('hidden');
+}
+
+/* ── code viewer: the code, and nothing else ── */
+function renderCode(out){
+  S.code = out.files; S.codeIdx = 0;
+  const tabs = out.files.map((f, i) =>
+    `<button data-i="${i}" onclick="showCodeFile(${i})" class="codetab px-3.5 py-2 text-[11px] mono whitespace-nowrap">${esc(f.path)}</button>`).join('');
+  $('resultBox').innerHTML = `<section class="panel rounded-2xl overflow-hidden">
+    <div class="px-4 py-2.5 border-b border-[#1e2430] flex items-center justify-between gap-3">
+      <span class="text-[10px] font-bold uppercase tracking-[0.11em] text-slate-400">${esc(out.label)}</span>
+      ${out.warning ? `<span class="text-[11px] text-amber-300 flex-1 truncate" title="${esc(out.warning)}">⚠ ${esc(out.warning)}</span>` : ''}
+      ${out.note && !out.warning ? `<span class="text-[11px] text-sky-300 flex-1 truncate" title="${esc(out.note)}">ℹ ${esc(out.note)}</span>` : ''}
+      <div class="flex items-center gap-1.5">
+        <button id="copyBtn" onclick="copyCode()" class="text-[11px] px-2.5 py-1 rounded-md border border-[#2b3342] text-slate-300 hover:border-slate-500">Copy</button>
+        <button onclick="downloadCode()" class="text-[11px] px-2.5 py-1 rounded-md border border-[#2b3342] text-slate-300 hover:border-slate-500">Download</button>
+      </div>
+    </div>
+    <div class="flex overflow-x-auto border-b border-[#1e2430] bg-[#0d1017]">${tabs}</div>
+    <pre class="m-0 overflow-auto" style="max-height:600px"><code id="codeView" class="hljs block p-4 text-[12px] leading-relaxed mono"></code></pre>
+  </section>`;
+  $('resultBox').classList.remove('hidden');
+  showCodeFile(0);
+}
+
+function showCodeFile(i){
+  S.codeIdx = i;
+  const f = S.code[i];
+  document.querySelectorAll('.codetab').forEach(b => {
+    const on = +b.dataset.i === i;
+    b.style.borderBottomColor = on ? 'var(--acc)' : 'transparent';
+    b.style.color = on ? '#e8edf5' : '#64748b';
+  });
+  const el = $('codeView');
+  if (window.hljs && hljs.getLanguage(f.language)) el.innerHTML = hljs.highlight(f.content, { language: f.language }).value;
+  else el.textContent = f.content;
+}
+
+async function copyCode(){
+  try {
+    await navigator.clipboard.writeText(S.code[S.codeIdx].content);
+    $('copyBtn').textContent = 'Copied';
+    setTimeout(() => { if ($('copyBtn')) $('copyBtn').textContent = 'Copy'; }, 1200);
+  } catch {}
+}
+
+function downloadCode(){
+  const f = S.code[S.codeIdx];
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([f.content], { type:'text/plain' }));
+  a.download = f.path.split('/').pop();
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function argHint(args){
+  if (!args) return '';
+  const v = args.filename || args.path || args.title;
+  return v ? ` <span class="mono text-[10px] text-slate-600">${esc(String(v).slice(0,44))}</span>` : '';
+}
+
+function addStep(ev, html, detail){
+  const row = document.createElement('div');
+  row.className = 'flex gap-2.5 fade-in';
+  row.innerHTML = `
+    <div class="shrink-0 mono text-[9.5px] text-slate-600 pt-[3px] w-[48px]">${esc(ev.t||'')}</div>
+    <div class="shrink-0 flex flex-col items-center">
+      <span class="text-[11px] leading-none pt-[2px]">${STEP_ICON[ev.type]||'•'}</span>
+      <span class="w-px flex-1 bg-[#1e2430] mt-1"></span>
+    </div>
+    <div class="min-w-0 flex-1 pb-3">
+      <div class="text-[11.5px] text-slate-400 leading-relaxed break-words">${html}</div>
+      ${detail ? `<pre class="mono text-[9.5px] text-slate-600 bg-[#0b0e14] border border-[#1a2029] rounded-md p-2 mt-1.5 overflow-x-auto whitespace-pre-wrap max-h-24">${esc(detail)}</pre>` : ''}
+    </div>`;
+  $('timeline').appendChild(row);
+  $('timeline').scrollTop = $('timeline').scrollHeight;
+}
+
+function renderArtifacts(list, runId){
+  $('artifactList').innerHTML = list.map(f =>
+    `<div class="flex items-center gap-2 text-[11px]">
+       <span class="text-slate-600">📄</span>
+       <span class="mono text-slate-400 flex-1 truncate">${esc(f)}</span>
+       <a href="/preview/${enc(runId)}/${f.split('/').map(enc).join('/')}" target="_blank" class="text-blue-400 hover:text-blue-300 text-[10px]">open ↗</a>
+     </div>`).join('');
+  $('artifactBox').classList.remove('hidden');
+}
+
+function showPreview(url){
+  $('previewFrame').src = url;
+  $('previewPath').textContent = url;
+  $('previewOpen').href = url;
+  $('previewBox').classList.remove('hidden');
+}
+
+/* ═══════════════════════════ APPROVAL GATE ═══════════════════════════
+   Approvals are global: the operator must answer them whichever
+   organization is on screen, and the modal says which one is asking.     */
+function queueApproval(o, ev){
+  S.approvals.push({ ...ev, key: o.id });
+  showNextApproval();
+}
+
+function showNextApproval(){
+  const a = S.approvals[0];
+  if (!a){ $('approvalModal').classList.add('hidden'); return; }
+  const o = org(a.key), s = sectorOf(o.orgId), w = typeOf(o);
+  $('apOrg').innerHTML = `<span style="color:${accentOf(o.orgId)}">${s.icon} ${esc(s.name)} · ${w.icon} ${esc(w.label)}</span>`
+    + (o.run ? ` <span class="text-slate-600">·</span> ${esc(o.run.name)}` : '');
+  $('apAction').textContent = a.label + (a.args && a.args.filename ? ` — ${a.args.filename}` : '');
+  $('apReason').textContent = a.reason;
+  const hasArgs = a.args && Object.keys(a.args).length;
+  $('apArgsWrap').classList.toggle('hidden', !hasArgs);
+  if (hasArgs) $('apArgs').textContent = JSON.stringify(a.args, null, 2);
+  $('approvalModal').classList.remove('hidden');
+}
+
+async function respond(approved){
+  const a = S.approvals.shift();
+  if (!a) return;
+  showNextApproval();
+  await fetch('/api/approve', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ request_id: a.request_id, approved })
+  }).catch(()=>{});
+}
+$('apApprove').addEventListener('click', () => respond(true));
+$('apReject').addEventListener('click', () => respond(false));
+
+/* ═══════════════════════════ CONTROL CENTER ═══════════════════════════ */
+const ST = {
+  running:  { c:'#60a5fa', bg:'#12203a', label:'RUNNING' },
+  complete: { c:'#34d399', bg:'#0c2a1e', label:'COMPLETE' },
+  failed:   { c:'#f87171', bg:'#2a1414', label:'FAILED' },
+  stopped:  { c:'#94a3b8', bg:'#1b2028', label:'STOPPED' },
+};
+
+function renderRunCards(){
+  const running = S.runs.filter(r => r.status === 'running').length;
+  $('activeCount').textContent = String(running).padStart(2,'0');
+  $('totalCount').textContent = `${S.runs.length} deployed this session`;
+  $('noRuns').classList.toggle('hidden', S.runs.length > 0);
+  $('runCards').innerHTML = S.runs.map(r => {
+    const s = ST[r.status] || ST.stopped, col = accentOf(r.org);
+    return `<button onclick="openRun('${r.key}')" class="panel rounded-xl p-4 text-left hover:brightness-125 transition"
+        style="border-left:3px solid ${col}">
+      <div class="flex items-start justify-between gap-2 mb-2">
+        <div class="min-w-0">
+          <div class="text-[10px] font-semibold mb-0.5" style="color:${col}">${r.icon} ${esc(r.orgName)} · ${r.typeIcon} ${esc(r.typeLabel)}</div>
+          <div class="text-[13px] font-semibold text-slate-100 truncate">${esc(r.name)}</div>
+          ${r.id ? `<div class="text-[10px] text-slate-600 mono">${esc(r.id)}</div>` : ''}
+        </div>
+        <span class="shrink-0 text-[9px] font-bold px-1.5 py-1 rounded tracking-wide"
+              style="color:${s.c};background:${s.bg}">${s.label}</span>
+      </div>
+      <div class="text-[11px] text-slate-500 leading-snug mb-2.5 line-clamp-2">${esc(r.goal)}</div>
+      <div class="h-1 rounded-full bg-[#0d1017] overflow-hidden mb-1.5">
+        <div class="h-full rounded-full transition-all duration-500" style="width:${r.progress}%;background:${s.c}"></div>
+      </div>
+      <div class="flex items-center justify-between text-[9.5px] text-slate-600 mono">
+        <span>${r.steps} steps · ${r.tools} tool calls${r.findings != null ? ` · ${r.findings} findings` : ''}${r.runtime === 'on_premise' ? ' · 🛡️ offline' : ''}</span>
+        <span>${r.seconds != null ? r.seconds+'s' : r.progress+'%'}</span>
+      </div>
+    </button>`;
+  }).join('');
+}
+
+function openRun(key){
+  const [orgId, typeId] = key.split(':');
+  pickSector(orgId, typeId);
+  setTab('workbench');
+}
+
+/* ═══════════════════════════ REPORTS / AUDIT ═══════════════════════════ */
+async function loadReports(){
+  const id = S.active;
+  $('reportsOrg').textContent = sectorOf(id).name;
+  $('reportsPath').textContent = `storage/orgs/${id}/reports`;
+  $('reportView').innerHTML = '<p class="text-sm text-slate-600">Select a report to read it.</p>';
+  const r = await fetch('/api/reports?sector=' + enc(id));
+  const j = await r.json();
+  if (id !== S.active) return;
+  $('reportList').innerHTML = j.reports.length === 0
+    ? `<div class="panel rounded-xl p-5 text-center text-xs text-slate-600">No reports in this organization yet.</div>`
+    : j.reports.map(x => `
+      <button data-name="${esc(x.name)}" onclick="openReport(this.dataset.name)" class="w-full text-left panel rounded-xl p-3 hover:brightness-125 transition">
+        <div class="text-[12px] font-medium text-slate-200 truncate">${esc(x.title || x.name)}</div>
+        <div class="text-[9.5px] text-slate-600 mono mt-0.5">${esc(x.name)} · ${fmtSize(x.size)}</div>
+      </button>`).join('');
+}
+
+async function openReport(name){
+  const r = await fetch(`/api/reports/${enc(name)}?sector=${enc(S.active)}`);
+  const j = await r.json();
+  $('reportView').innerHTML = md(j.markdown || '');
+}
+
+const EVENT_COLOR = {
+  run_start:'#60a5fa', run_complete:'#34d399', run_error:'#f87171',
+  tool_call:'#94a3b8', permission_denied:'#f87171', modality_routed:'#c084fc',
+  approval_requested:'#fbbf24', approval_granted:'#34d399', approval_denied:'#f87171',
+  result_structured:'#34d399', output_delivered:'#34d399', upload:'#38bdf8', manual_delete:'#f87171',
+};
+
+function setAuditScope(all){ S.auditAll = all; loadAudit(); }
+
+async function loadAudit(){
+  const id = S.active;
+  $('auditScopeOrg').textContent = sectorOf(id).name;
+  const on = 'background:#1b2333;color:#e8edf5', off = 'background:transparent;color:#8595ab';
+  $('auditScopeOrg').setAttribute('style', S.auditAll ? off : on);
+  $('auditScopeAll').setAttribute('style', S.auditAll ? on : off);
+  const r = await fetch(S.auditAll ? '/api/audit' : '/api/audit?sector=' + enc(id));
+  const j = await r.json();
+  $('auditBody').innerHTML = j.records.length === 0
+    ? `<tr><td colspan="5" class="px-4 py-8 text-center text-xs text-slate-600">No audit records for this organization yet.</td></tr>`
+    : j.records.map(x => {
+        const { ts, run_id, event, sector, ...rest } = x;
+        const col = EVENT_COLOR[event] || '#94a3b8';
+        const so = sector ? sectorOf(sector) : null;
+        return `<tr class="border-t border-[#1a2029] hover:bg-[#141922]">
+          <td class="px-4 py-2 mono text-[10px] text-slate-500 whitespace-nowrap">${esc(ts).replace('T',' ')}</td>
+          <td class="px-4 py-2 text-[10.5px] whitespace-nowrap" style="color:${so ? accentOf(sector) : '#475569'}">${so ? so.icon + ' ' + esc(so.name) : '—'}</td>
+          <td class="px-4 py-2 mono text-[10px] text-slate-600">${esc(run_id)}</td>
+          <td class="px-4 py-2"><span class="text-[10px] font-semibold" style="color:${col}">${esc(event)}</span></td>
+          <td class="px-4 py-2 mono text-[10px] text-slate-500 break-all">${esc(JSON.stringify(rest)).slice(0,160)}</td>
+        </tr>`;
+      }).join('');
+}
+
+/* ═══════════════════════════ TABS ═══════════════════════════ */
+function setTab(name){
+  S.tab = name;
+  document.querySelectorAll('.tabpane').forEach(p => p.classList.add('hidden'));
+  $('tab-' + name).classList.remove('hidden');
+  document.querySelectorAll('.tab').forEach(b => {
+    const on = b.dataset.tab === name;
+    b.style.background = on ? '#1b2333' : 'transparent';
+    b.style.color = on ? '#e8edf5' : '#8595ab';
+  });
+  if (name === 'reports') loadReports();
+  if (name === 'audit')   loadAudit();
+  if (name === 'control') renderRunCards();
+}
+document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+
+/* ═══════════════════════════ ERRORS ═══════════════════════════ */
+function showErr(msg){ $('errText').textContent = msg; $('errBox').classList.remove('hidden'); }
+function hideErr(){ $('errBox').classList.add('hidden'); }
+
+/* ═══════════════════════════ GO ═══════════════════════════ */
+setTab('workbench');
+renderRunCards();
+boot();
+</script>
+</body>
+</html>

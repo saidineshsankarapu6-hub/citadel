@@ -1,0 +1,13 @@
+PRODUCT SYNC - 19 September 2026
+Attendees: Asha (PM), Ravi (Eng), Meera (Design), Karan (Sales)
+
+Decisions
+- Launch the mobile checkout redesign on 6 October.
+- Drop the in-app wallet from this release; revisit in Q1.
+- Keep the web checkout unchanged until mobile metrics are in.
+
+Action items
+- Ravi: finish payment gateway retry logic by 26 September.
+- Meera: final checkout screens to engineering by 23 September.
+- Karan: brief top 20 merchants on the launch date by 30 September.
+- Asha: set up the launch dashboard (conversion, drop-off, errors) by 2 October.

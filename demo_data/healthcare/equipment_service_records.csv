@@ -1,0 +1,8 @@
+asset_id,equipment,department,last_service,next_due,technician,service_report_ref
+BME-101,Infusion pump,ICU,2026-03-12,2026-09-12,K. Varma,SR-2201
+BME-102,Defibrillator,Emergency,2026-07-01,2027-01-01,K. Varma,SR-2244
+BME-103,Patient monitor,ICU,2026-01-20,2026-07-20,,
+BME-104,Ventilator,ICU,2026-08-05,2026-11-05,L. Thomas,SR-2261
+BME-105,Autoclave,CSSD,2025-11-30,2026-05-30,L. Thomas,
+BME-106,X-ray unit,Radiology,2026-06-18,2026-12-18,Vendor,SR-2250
+BME-107,Suction unit,Ward 3,,2026-08-01,,

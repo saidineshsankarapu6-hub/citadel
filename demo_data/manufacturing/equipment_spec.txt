@@ -1,0 +1,10 @@
+TECHNICAL SPECIFICATION - CENTRIFUGAL PUMP PMP-4417
+
+OPERATING TOLERANCES
+  Discharge pressure   : 780 - 830 PSI  (absolute max 860 PSI)
+  Bearing temperature  : max 70 C sustained
+  Vibration (RMS)      : max 4.5 mm/s   (shutdown threshold 7.0 mm/s)
+
+MAINTENANCE
+  Weld seam inspection required every 2000 operating hours.
+  Last inspection: 2026-06-02. Hours since: 2,480.

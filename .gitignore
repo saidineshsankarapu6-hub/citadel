@@ -1,0 +1,11 @@
+# Secrets: real values live only in .env on each machine
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Runtime data: workspaces, generated builds, reports, audit trail, logs.
+# Fresh installs are seeded from demo_data/.
+storage/

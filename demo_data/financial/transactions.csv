@@ -1,0 +1,7 @@
+txn_id,date,description,category,amount,sign
+TX-501,2026-09-01,Invoice INV-2201,Sale,12500,+
+TX-502,2026-09-02,Customer refund RF-88,Refund,1800,+
+TX-503,2026-09-03,Office rent,Expense,45000,-
+TX-504,2026-09-05,Invoice INV-2202,Sale,8300,+
+TX-505,2026-09-07,Customer refund RF-91,Refund,650,+
+TX-506,2026-09-08,Cloud hosting,Expense,12900,-

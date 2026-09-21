@@ -1,0 +1,16 @@
+PROJECT: RIVERSIDE OFFICE BLOCK - PHASE 2
+Contract value : 18.4 Cr    Contractor: BuildRight Infra    Site: Plot 14, Sector 9
+
+SCOPE
+  4-storey RCC frame, 2 basement levels, facade glazing, MEP rough-in.
+
+CONTRACTUAL MILESTONES
+  M1 Excavation & shoring complete      due 2026-06-30
+  M2 Basement slab cast                 due 2026-07-31
+  M3 Ground + first floor frame         due 2026-08-31
+  M4 Second + third floor frame         due 2026-10-15
+  Liquidated damages: 0.1% of contract value per day of delay on M4.
+
+SAFETY OBLIGATIONS
+  Edge protection required on all open slab edges above 2 m.
+  Weekly scaffold inspection with signed tag.

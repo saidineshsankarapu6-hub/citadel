@@ -1,0 +1,18 @@
+ACME INDUSTRIES - INTERNAL QUARTERLY SUMMARY (Q3 FY2026)
+
+REVENUE
+  Product revenue        Q3: 4,820,000   Q2: 4,610,000
+  Services revenue       Q3: 1,150,000   Q2: 1,340,000
+
+OPERATING EXPENSES
+  Salaries & wages       Q3: 2,240,000   Q2: 2,190,000
+  Facilities             Q3:   310,000   Q2:   305,000
+  Travel & entertainment Q3:   412,000   Q2:    96,000
+  Professional fees      Q3:   688,000   Q2:   210,000
+  Marketing              Q3:   540,000   Q2:   525,000
+
+BALANCE SHEET NOTES
+  Accounts receivable    Q3: 3,910,000   Q2: 2,140,000
+  Inventory              Q3: 1,880,000   Q2: 1,795,000
+
+Note: Three vendor invoices totaling 244,000 were recorded after quarter close.

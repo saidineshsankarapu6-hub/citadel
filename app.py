@@ -1,0 +1,210 @@
+"""
+Citadel — Sovereign On-Premise Agentic AI Workbench.
+
+Run:  uvicorn app:app --reload --port 8000
+Open: http://localhost:8000
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+import agent as core
+import models
+from sectors import (WORK_TYPES, ext_allowed, sector_key, sector_list, work_extensions,
+                     work_type_key)
+
+app = FastAPI(title="Citadel — Sovereign AI Workbench")
+
+ROOT = Path(__file__).parent
+STATIC = ROOT / "static"
+
+
+# ---------------------------------------------------------------- models ----
+class ProposeIn(BaseModel):
+    goal: str
+    sector: str = "it"
+    work_type: str = ""
+
+
+class RunIn(BaseModel):
+    spec: dict
+
+
+class ApproveIn(BaseModel):
+    request_id: str
+    approved: bool
+
+
+# ------------------------------------------------------------------ meta ----
+@app.get("/api/config")
+def config():
+    return {
+        "provider": core.provider_info(),
+        "tools": core.tool_catalog(),
+        "sectors": sector_list(),
+    }
+
+
+# ----------------------------------------------------------- workspace ------
+# Every workspace call names the organization. Each organization has its own
+# folder, so a file uploaded in one organization is invisible to the others.
+@app.get("/api/files")
+def list_files(sector: str = "it"):
+    return {"files": core.workspace_files(sector_key(sector))}
+
+
+@app.post("/api/upload")
+async def upload(sector: str = "it", work_type: str = "",
+                 files: list[UploadFile] = File(...)):
+    sector = sector_key(sector)
+    wt = work_type_key(sector, work_type)
+    if wt:
+        exts = work_extensions(wt)
+        wrong = [f.filename for f in files if not ext_allowed(f.filename or "", exts)]
+        if wrong:
+            raise HTTPException(400, f"{', '.join(wrong)} not allowed for "
+                                     f"{WORK_TYPES[wt]['label']}. Accepted: {', '.join(exts)}")
+    saved = []
+    for f in files:
+        name = Path(f.filename or "unnamed").name
+        dest = core.uploads_dir(sector) / name
+        dest.write_bytes(await f.read())
+        saved.append(name)
+    core.audit("workspace", "upload", sector=sector, files=saved)
+    return {"saved": saved, "files": core.workspace_files(sector)}
+
+
+@app.get("/api/files/{name}/download")
+def download_file(name: str, sector: str = "it"):
+    path = core.uploads_dir(sector_key(sector)) / Path(name).name
+    if not path.is_file():
+        raise HTTPException(404, "not found")
+    return FileResponse(path, filename=path.name)
+
+
+@app.delete("/api/files/{name}")
+def remove_file(name: str, sector: str = "it"):
+    sector = sector_key(sector)
+    path = core.uploads_dir(sector) / Path(name).name
+    if not path.exists():
+        raise HTTPException(404, "not found")
+    path.unlink()
+    core.audit("workspace", "manual_delete", sector=sector, file=name)
+    return {"files": core.workspace_files(sector)}
+
+
+# ---------------------------------------------------------- goal -> agent ---
+@app.post("/api/propose")
+async def propose(body: ProposeIn):
+    if not body.goal.strip():
+        raise HTTPException(400, "goal is required")
+    try:
+        return await core.propose_agent(body.goal.strip(), body.sector, body.work_type)
+    except core.WorkTypeError as exc:
+        raise HTTPException(400, str(exc))
+    except core.LLMError as exc:
+        raise HTTPException(502, models.scrub(str(exc)))
+
+
+# ------------------------------------------------------------------- run ----
+@app.post("/api/run")
+async def run(body: RunIn):
+    async def stream():
+        async for event in core.run_agent(body.spec):
+            yield f"data: {json.dumps(event)}\n\n"
+        yield "data: {\"type\": \"eof\"}\n\n"
+
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache",
+                                      "X-Accel-Buffering": "no"})
+
+
+@app.post("/api/approve")
+def approve(body: ApproveIn):
+    ok = core.decide(body.request_id, body.approved)
+    if not ok:
+        raise HTTPException(410, "that approval request is no longer waiting")
+    return {"ok": True}
+
+
+# --------------------------------------------------------------- outputs ----
+@app.get("/api/reports")
+def reports(sector: str = "it"):
+    out = []
+    for p in sorted(core.reports_dir(sector_key(sector)).glob("*.md"), reverse=True):
+        out.append({"name": p.name, "size": p.stat().st_size,
+                    "title": p.read_text(encoding="utf-8").splitlines()[0].lstrip("# ").strip()})
+    return {"reports": out}
+
+
+@app.get("/api/reports/{name}")
+def report(name: str, sector: str = "it"):
+    p = core.reports_dir(sector_key(sector)) / Path(name).name
+    if not p.exists():
+        raise HTTPException(404, "not found")
+    return {"name": p.name, "markdown": p.read_text(encoding="utf-8")}
+
+
+@app.get("/api/audit")
+def audit(sector: str | None = None):
+    """sector=<id> for one organization's trail; omit it for the whole system."""
+    return {"records": core.read_audit(sector=sector_key(sector) if sector else None)}
+
+
+@app.get("/api/runtime")
+async def runtime():
+    """Which runtime is active right now. Polled by the top bar."""
+    return await models.runtime_status()
+
+
+@app.get("/api/models")
+async def models_health():
+    """
+    Diagnostic: pings each engine on each runtime. Reports only public engine
+    names and runtime labels; model IDs, endpoints and providers stay private.
+    """
+    out = []
+    status = await models.runtime_status()
+    for rt in models.RUNTIMES:
+        for tier in models.ENGINES:
+            entry = {"runtime": models.RUNTIME_LABEL[rt], "engine": models.public_name(tier)}
+            if rt == "local" and status["active"] == "hosted":
+                # Never load the on-premise engine while the hosted one is working.
+                entry["status"] = ("STANDBY (used only offline or if the hosted engine fails)"
+                                   if status["on_premise_ready"] else "NOT INSTALLED")
+                out.append(entry)
+                continue
+            try:
+                await core._call(rt, [{"role": "user", "content": "ping"}], None, tier, 0, False)
+                entry["status"] = "OK"
+            except core._Unavailable as exc:
+                entry["status"] = f"UNAVAILABLE ({exc})"
+            except core.LLMError as exc:
+                entry["status"] = "FAIL"
+                entry["error"] = models.scrub(str(exc))
+            out.append(entry)
+    return {"engines": out, "status": status}
+
+
+@app.get("/preview/{run_id}/{path:path}")
+def preview(run_id: str, path: str):
+    base = (core.SANDBOX / Path(run_id).name).resolve()
+    target = (base / path).resolve()
+    if not str(target).startswith(str(base)) or not target.is_file():
+        raise HTTPException(404, "not found")
+    return FileResponse(target)
+
+
+# -------------------------------------------------------------------- ui ----
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+@app.get("/")
+def index():
+    return HTMLResponse((STATIC / "index.html").read_text(encoding="utf-8"))

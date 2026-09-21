@@ -1,0 +1,7 @@
+ACME INDUSTRIES - INTERNAL EXPENSE POLICY (rev. 2026-01)
+
+FIN-04  Any expense line moving more than 25% quarter-over-quarter requires
+        written justification from the department head.
+FIN-07  Single expense claims above 5,000 require CFO pre-approval.
+FIN-09  Invoices must be recorded in the quarter the service was rendered.
+FIN-12  Travel claims must include a receipt; claims without one are rejected.

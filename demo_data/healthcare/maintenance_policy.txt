@@ -1,0 +1,8 @@
+BIOMEDICAL EQUIPMENT MAINTENANCE POLICY (Admin ref. BME-POL-03)
+
+- Every asset must carry a last-service date, a technician name and a signed
+  service report reference.
+- ICU and Emergency assets: preventive maintenance every 6 months.
+- Autoclaves: validation service every 6 months plus annual pressure test.
+- Any asset past its next_due date must be tagged "DO NOT USE" by the ward
+  in-charge until serviced.

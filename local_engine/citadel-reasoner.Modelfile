@@ -1,0 +1,4 @@
+# On-premise reasoning engine: open-weight 3B model with tool calling.
+# Context raised from the runtime default so agent prompts are never truncated.
+FROM qwen2.5:3b
+PARAMETER num_ctx 8192

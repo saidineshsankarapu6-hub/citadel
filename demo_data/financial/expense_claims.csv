@@ -1,0 +1,8 @@
+claim_id,employee,department,category,amount,receipt,approved_by
+EC-1041,R. Mehta,Sales,Travel,1840,yes,Manager
+EC-1042,S. Iyer,Sales,Travel,7250,yes,Manager
+EC-1043,A. Khan,Legal,Professional fees,48000,yes,CFO
+EC-1044,P. Das,Sales,Entertainment,3100,no,Manager
+EC-1045,J. Roy,Operations,Travel,960,yes,Manager
+EC-1046,S. Iyer,Sales,Travel,6480,no,Manager
+EC-1047,M. Nair,Finance,Software,2200,yes,Manager
