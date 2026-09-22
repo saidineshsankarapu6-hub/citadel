@@ -1,0 +1,6 @@
+permit_no,type,location,work,issued,valid_until,issuer_signed,receiver_signed,status
+PTW-2231,Hot work,CDU-1 furnace area,Weld repair on support,2026-09-19,2026-09-19,yes,yes,OPEN
+PTW-2232,Confined space,T-101,Internal visual,2026-09-20,2026-09-21,yes,no,OPEN
+PTW-2233,Cold work,Pipe rack PR-4,Insulation removal,2026-09-18,2026-09-25,yes,yes,OPEN
+PTW-2234,Electrical isolation,Pump P-107,Motor replacement,2026-09-15,2026-09-17,yes,yes,OPEN
+PTW-2235,Hot work,Pipe rack PR-4,Clamp installation,2026-09-20,2026-09-20,no,yes,OPEN

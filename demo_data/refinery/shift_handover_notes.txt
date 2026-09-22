@@ -1,0 +1,7 @@
+SHIFT HANDOVER - CDU-1 - 2026-09-20 night shift (A. Khan -> D. Joseph)
+
+- Furnace outlet temperature ran high between 10:00 and 15:00; feed reduced at 15:30. (Owner: D. Joseph to monitor)
+- Flue gas O2 dropped below 1.5 % at 14:00; burner air registers adjusted. (Owner: Instrument tech to recalibrate AI-105)
+- Weeping observed at line 6"-HC-1042 near pipe rack PR-4 clamp. Photo taken. (Owner: Inspection to assess by 2026-09-22)
+- PTW-2234 on P-107 still open, work finished. (Owner: D. Joseph to close permit)
+- T-101 confined space entry pending receiver signature. (Owner: Maintenance supervisor)

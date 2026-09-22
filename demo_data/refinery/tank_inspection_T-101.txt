@@ -1,0 +1,15 @@
+TANK INSPECTION REPORT - T-101 (Crude storage, 25,000 m3)
+Inspection type : External + UT thickness survey        Date: 2026-08-14
+Inspector       : M. Varghese (API 653)
+
+Shell course thickness (mm)      Nominal   Measured (min)   Minimum allowed
+Course 1 (bottom)                 22.0      17.9             18.5
+Course 2                          19.0      17.2             16.0
+Course 3                          16.0      14.8             12.5
+
+Observations
+- Localized corrosion near the course 1 nozzle N3, approx. 300 x 200 mm.
+- Coating breakdown on the roof, north quadrant.
+- Secondary seal gap measured at 42 mm (limit 38 mm).
+
+Previous internal inspection: 2016-05-02. Internal inspection interval: 10 years.

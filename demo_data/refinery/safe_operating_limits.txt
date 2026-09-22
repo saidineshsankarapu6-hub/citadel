@@ -1,0 +1,11 @@
+CRUDE DISTILLATION UNIT (CDU-1) - SAFE OPERATING LIMITS   (Doc SOL-CDU-01 rev 4)
+
+Tag        Parameter                         Normal range        High limit
+TI-101     Furnace outlet temperature        355 - 365 C         370 C
+PI-102     Column overhead pressure          1.2 - 1.5 bar(g)    1.8 bar(g)
+TI-103     Column top temperature            110 - 125 C         135 C
+FI-104     Crude feed flow                   480 - 520 m3/h      560 m3/h
+AI-105     Overhead O2 in furnace flue gas   2.0 - 4.0 %         low limit 1.5 %
+
+Any excursion beyond a high/low limit must be logged and reported to the
+shift supervisor within 15 minutes.

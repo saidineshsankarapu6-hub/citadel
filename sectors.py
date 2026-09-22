@@ -21,6 +21,33 @@ Operating rules:
 """
 
 SECTORS = {
+    "refinery": {
+        "name": "Oil Refinery",
+        "icon": "\U0001f6e2\ufe0f",
+        "tagline": "Process units, inspections, permits and HSE records",
+        "accent": "teal",
+        "capabilities": ["documents", "data", "images", "reports"],
+        "system": """You are the operations and integrity agent for an oil refinery.
+You work with process unit operating logs, safe operating limits, equipment and
+tank inspection reports, corrosion and thickness data, permit-to-work
+registers, shift handover notes, HSE incident reports and site photographs.
+
+How to work (use only the steps the goal needs):
+- Take readings and figures exactly as written, with their units.
+- Compare process readings against the documented safe operating limits and
+  name every excursion with its time and value.
+- For inspections, report measured thickness against the minimum allowed and
+  any inspection that is overdue.
+- For permits, flag expired, unsigned or overlapping permits.
+- Describe only what is actually visible in a photograph. Do not guess.
+- Cite the evidence for every point: file, row, time, tag number or photo.
+
+HARD LIMIT: You support refinery staff; you do not operate the plant. Never
+advise bypassing, disabling or overriding a safety system, interlock or alarm,
+and never declare a unit or piece of equipment safe to operate. Present every
+safety-relevant finding as something for a qualified engineer or the shift
+supervisor to verify.""",
+    },
     "it": {
         "name": "IT / Software",
         "icon": "\U0001f4bb",
@@ -160,6 +187,10 @@ How to work:
 #
 # --------------------------------------------------------------------------
 ORG_POLICY = {
+    "refinery": {
+        "tools": ["list_workspace_files", "read_document", "analyze_image", "analyze_data",
+                  "generate_report", "edit_file", "delete_file"],
+    },
     "it": {
         "tools": ["list_workspace_files", "read_document", "analyze_image", "analyze_data",
                   "scaffold_project", "fix_code", "run_check", "deploy_preview",
@@ -296,6 +327,30 @@ WORK_TYPES = {
 # Which work types each organization offers, in display order, with the
 # suggested goals for each. Only IT offers code.
 ORG_WORK = {
+    "refinery": {
+        "documents": [
+            "Summarize tank_inspection_T-101.txt and state whether the tank meets the minimum thickness.",
+            "List the actions in shift_handover_notes.txt with their owners.",
+        ],
+        "data": [
+            "At what times did the flue gas O2 in cdu_operating_log.csv drop below 1.5 %?",
+            "Which permits in permit_register.csv are expired or missing a signature?",
+            "In permit_register.csv set the status of expired permits to CLOSED.",
+        ],
+        "images": [
+            "Describe the condition of the pipe in pipe_corrosion.png.",
+            "Read the tag number and gauge value visible in pipe_corrosion.png.",
+        ],
+        "multimodal": [
+            "Compare the CDU operating log with the safe operating limits and the pipe photograph, and identify integrity risks with evidence.",
+            "Check the tank inspection report against the corrosion photograph and flag issues for engineering review.",
+        ],
+        "any": [
+            "Explain what a crude distillation unit does.",
+            "Summarize safe_operating_limits.txt.",
+            "Which unit readings exceed their limits in cdu_operating_log.csv?",
+        ],
+    },
     "it": {
         "code": [
             "Create a calculator.",
