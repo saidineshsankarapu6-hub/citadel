@@ -1,6 +1,21 @@
 # Citadel — Agentic AI Workbench
 
-**Project documentation**
+**Hackathon Submission Documentation**
+
+*Revised for hackathon submission with clarified AI architecture, local model
+processing terminology, and explicit separation between the self-developed
+orchestration framework and the Ollama model runtime.*
+
+### Submission Architecture Summary
+
+| | |
+|---|---|
+| **Architecture** | Self-developed agentic AI orchestration framework |
+| **AI Runtime** | Ollama |
+| **Model Hosting** | Locally hosted models |
+| **Backend** | FastAPI |
+| **Deployment** | Docker-based local/controlled environment |
+| **Client** | Browser-based Citadel workbench |
 
 ---
 
@@ -35,25 +50,18 @@
 
 ## 1. Overview
 
-Citadel is an agentic AI workbench for organizations that must work with
-confidential material: financial statements, inspection packages, project
-documents, equipment records, source code, images, spreadsheets and other
-sensitive information.
+Citadel is an agentic AI workbench for organizations that need to work with
+confidential material such as financial statements, inspection packages,
+project documents, equipment records, source code, images and spreadsheets.
 
-Instead of functioning as a conventional chatbot, Citadel provides each
-organization with a controlled AI workbench where a user:
+Instead of operating as a conventional chatbot, Citadel provides a controlled
+AI workbench in which a user selects an organization, selects the work/data
+type, describes a goal in natural language, reviews a proposed agent, and
+deploys it only after reviewing its permissions and expected output.
 
-- chooses an **organization** such as IT, Financial Services, Manufacturing,
-  Construction, Healthcare, or Others;
-- chooses the **type of data** being handled, such as Code, Documents, Data,
-  Images, Multimodal Package, or Anything;
-- describes the required **goal** in plain language.
-
-Citadel then designs a least-privilege AI agent for that task, shows the user
-exactly what the agent is permitted to access and what it will deliver,
-executes the task through the backend AI engine, verifies the result, requests
-human approval before high-impact actions, and records the execution in an
-append-only audit trail.
+Citadel then executes the task through its backend agent framework, verifies
+the generated result, requests human approval for high-impact operations, and
+records important execution events in an append-only audit trail.
 
 ### Offline AI Architecture
 
@@ -76,8 +84,12 @@ on the server side.
 
 ## 2. The Problem
 
-Organizations want AI to help with real work, but confidential environments
+Organizations want AI to perform useful work, but confidential environments
 require stronger control over how AI accesses and processes information.
+
+The main challenges addressed by Citadel are confidentiality, least-privilege
+access, trust, accountability, mixed data types, output precision,
+verification, and local processing.
 
 | Challenge | Why it matters |
 |---|---|
@@ -88,13 +100,21 @@ require stronger control over how AI accesses and processes information.
 | **Mixed data** | Real-world work combines PDFs, spreadsheets, photographs, source code and structured data. |
 | **Output precision** | Users often need a specific result such as a table, corrected file, source code or extracted information rather than a generic conversational response. |
 | **Verification** | AI-generated code and file modifications need automated validation before being presented as completed work. |
-| **Offline operation** | Sensitive information should be processed without requiring the data to be sent to an external AI provider. |
+| **Local processing** | Sensitive information should be processed without requiring the data to be sent to an external AI provider. |
+
+Citadel is designed around the principle that an AI agent should receive only
+the files and tools required for the requested task, while important actions
+remain visible and controllable by the operator.
 
 ---
 
 ## 3. Our Solution
 
 Citadel treats AI as a controlled digital workforce operated by the organization.
+
+The core workflow is: **Organization → Work Type → Goal → Agent Design →
+Knowledge/Tools/Permissions → Execution → Verification and Repair → Human
+Approval when required → Requested Output → Audit Record.**
 
 ```
 ORGANIZATION → WORK TYPE → GOAL
@@ -117,7 +137,9 @@ ORGANIZATION → WORK TYPE → GOAL
                 Audit record
 ```
 
-The AI processing layer runs locally in the backend environment.
+The AI processing layer runs in the backend environment. The browser is
+treated as an untrusted client, while permissions, file scope and important
+security checks are enforced server-side.
 
 ```
                     Browser
@@ -145,26 +167,14 @@ The AI processing layer runs locally in the backend environment.
                  Workspaces
 ```
 
-All AI interactions are initiated by the backend. The browser never
-communicates directly with the AI models.
-
 ---
 
 ## 4. Walkthrough
 
 ### Step 1 — Choose the Organization
 
-The organization sidebar provides separate workspaces for:
-
-- IT / Software
-- Financial Services
-- Manufacturing
-- Construction
-- Healthcare
-- Others
-
-Each organization has its own workspace, domain-specific guardrails, permitted
-tools and session state.
+The user selects a workspace such as IT / Software, Financial Services,
+Manufacturing, Construction, Healthcare or Others.
 
 ![The organization sidebar](images/organizations.png)
 
@@ -174,17 +184,9 @@ type, with the accepted file types on the upload area.*
 
 ### Step 2 — Choose the Data Type
 
-The user selects the type of information involved in the task:
-
-- Code
-- Documents
-- Data
-- Images
-- Multimodal Package
-- Anything
-
-The selected work type determines which files the agent can access and which
-tools it can use.
+The user selects Code, Documents, Data, Images, Multimodal Package or
+Anything. The selected work type controls permitted file types and available
+tools.
 
 ![Work types in IT / Software](images/work-types-it.png)
 
@@ -199,15 +201,8 @@ until a work type is chosen.*
 
 ### Step 3 — Provide a Goal
 
-The user describes the desired task in natural language. For example:
-
-> Create a calculator.
-
-or:
-
-> Analyze the inspection package and identify potential issues.
-
-Citadel's agent designer converts the goal into a controlled execution plan.
+The user describes the required task in natural language, for example
+creating a calculator or analyzing an inspection package for potential issues.
 
 ![Workflow, tools and goal](images/goal-and-workflow.png)
 
@@ -218,18 +213,9 @@ the organization and work type.*
 
 ### Step 4 — Review the Agent
 
-Before execution, Citadel presents:
-
-- Agent name
-- Objective
-- Knowledge sources
-- Files in scope
-- Granted tools
-- Restricted capabilities
-- Execution plan
-- Exact expected output
-
-Nothing executes until the user deploys the proposed agent.
+Before execution, Citadel presents the agent name, objective, knowledge
+sources, files in scope, granted tools, restricted capabilities, execution
+plan and exact expected output.
 
 ![The proposed agent](images/agent-card.png)
 
@@ -239,8 +225,9 @@ Nothing runs until **Deploy Agent** is pressed.*
 
 ### Step 5 — Execute and Monitor
 
-The agent executes through the Citadel backend. The live timeline records
-events such as:
+After deployment, the backend runs the agent and displays a live execution
+timeline including task routing, file analysis, tool execution, verification,
+approval and output generation.
 
 ```
 Run started
@@ -262,9 +249,6 @@ Output generated
 Run completed
 ```
 
-The AI models operate through the locally deployed Ollama service inside the
-backend environment.
-
 ![Run: timeline, preview and code](images/run-preview-timeline.png)
 
 *A completed run: verification passed, the agent waited for human approval
@@ -276,65 +260,38 @@ the timeline records every step with a timestamp.*
 
 ## 5. Key Features
 
-### Agentic Workbench
-
-Citadel converts:
+- **Agentic Workbench** — Converts a user goal into an agent with controlled
+  tools, execution stages, verification and a defined result.
+- **Organization Isolation** — Each organization has its own workspace,
+  domain-specific instructions and guardrails.
+- **Work-Type Isolation** — The selected work type determines permitted file
+  types, available tools, accessible workspace files, workflow stages and
+  suggested goals.
+- **Local AI Processing** — AI inference is designed to run through locally
+  hosted models using Ollama inside the backend environment rather than
+  requiring an external AI provider for inference.
+- **Live Activity Timeline** — Major execution steps are displayed in real time.
+- **Verification** — Generated applications and file modifications are checked
+  before delivery.
+- **Automatic Repair** — Known defects can be repaired and verified again where
+  possible.
+- **Human Approval** — High-impact operations such as deployment and deletion
+  require explicit approval.
+- **Audit Trail** — Important actions are recorded in an append-only audit log.
 
 ```
 Goal → Agent → Tools → Execution → Verification → Result
 ```
 
-The agent receives only the capabilities required for the requested task.
-
-### Organization Isolation
-
-Each organization has an isolated workspace and separate access boundaries.
-
-### Work-Type Isolation
-
-The selected work type determines:
-
-- permitted file types;
-- available tools;
-- accessible workspace files;
-- workflow stages;
-- suggested goals.
-
-### Offline AI Processing
-
-Citadel uses locally hosted AI models through Ollama.
-
-The AI models run in the backend environment rather than requiring an external
-AI service for inference.
-
-This allows sensitive files to remain inside the organization's controlled
-deployment environment.
-
-### Live Activity Timeline
-
-Every major execution step is displayed in real time.
-
-### Verification
-
-Generated applications and file modifications are automatically checked
-before being delivered.
-
-### Automatic Repair
-
-Known defects can be automatically repaired and verified again.
-
-### Human Approval
-
-High-impact operations such as deployment and deletion require explicit human
-approval.
-
-### Audit Trail
-
-Important actions are recorded in an append-only audit log.
-
 ---
 
 ## 6. System Architecture
+
+The system is organized into a browser-based workbench, a FastAPI backend, an
+agent core, an AI orchestration layer, Ollama, and locally hosted AI models.
+
+**Browser → HTTP/SSE → Citadel Backend → Agent Core → Self-developed AI
+Orchestration Layer → Ollama → Locally Hosted Reasoning/Vision Models.**
 
 ```
 ┌──────────────────────────── Browser ──────────────────────────────┐
@@ -376,6 +333,10 @@ Important actions are recorded in an append-only audit log.
                           Environment
 ```
 
+The browser does not communicate directly with the AI models. The backend
+controls model access, file processing, tool execution, verification and
+security enforcement.
+
 ### Components
 
 | Component | Responsibility |
@@ -394,10 +355,8 @@ Important actions are recorded in an append-only audit log.
 
 ## 7. AI Model Architecture
 
-Citadel uses a self-developed AI orchestration layer rather than exposing an
-external model provider directly to the application.
-
-The architecture separates agent intelligence from the model runtime.
+Citadel separates the agent intelligence/orchestration layer from the model
+runtime.
 
 ```
 Citadel Agent Framework
@@ -414,16 +373,16 @@ Reasoning    Vision
 Model        Model
 ```
 
-The agent framework requests a capability such as **reasoning** or **vision**.
+The self-developed AI orchestration layer determines the capability required
+by a task, such as reasoning or vision, and routes the request to an
+appropriate locally available model through Ollama.
 
-The model layer determines which locally available Ollama model should handle
-the request.
+This means Citadel's original contribution is the agentic orchestration,
+policy, tooling, verification and workflow layer; Ollama provides the local
+runtime for the selected AI models.
 
-The rest of Citadel does not need to know the internal implementation details
-of the model.
-
-This makes the AI architecture modular while keeping model execution inside the
-backend environment.
+Model names are deployment-configurable. The documentation intentionally does
+not claim that Citadel trained a foundation model from scratch.
 
 ---
 
@@ -454,7 +413,8 @@ The [Walkthrough](#4-walkthrough) shows these steps in the user interface.
 
 ## 9. Organizations and Work Types
 
-### Organizations
+Organizations supported by the documented workflow include IT / Software,
+Financial Services, Manufacturing, Construction, Healthcare and Others.
 
 Each organization has its own workspace, domain-specific instructions and
 guardrails.
@@ -468,14 +428,8 @@ guardrails.
 | **Healthcare** | Equipment records and maintenance information |
 | **Others** | General-purpose tasks |
 
-Universal rules include:
-
-- work only within the organization's workspace;
-- never invent findings;
-- cite source files;
-- provide exactly the requested output.
-
-### Work Types
+Work types include Code, Documents, Data, Images, Multimodal Package and
+Anything. Work-type restrictions are enforced on the server.
 
 | Work Type | Files |
 |---|---|
@@ -486,11 +440,17 @@ Universal rules include:
 | **Multimodal Package** | Documents, data and images |
 | **Anything** | Any supported file |
 
-Work-type restrictions are enforced on the server.
+Universal rules include working only within the organization's workspace, not
+inventing findings, citing source files where applicable, and producing
+exactly the requested output.
 
 ---
 
 ## 10. Agent Toolset
+
+The documented toolset includes workspace file listing, document reading,
+image analysis, data analysis, project scaffolding, code fixing, file editing,
+application checks, report generation, deployment preview and file deletion.
 
 | Tool | Risk | Function |
 |---|---|---|
@@ -506,16 +466,24 @@ Work-type restrictions are enforced on the server.
 | `deploy_preview` | **High** | Serves an application preview |
 | `delete_file` | **High** | Deletes a workspace file |
 
-Least privilege is enforced by the backend.
+Read tools retrieve or analyze information; write tools create or modify
+outputs; high-risk tools such as deployment and deletion are gated for
+approval.
 
-The agent cannot expand its permissions simply by modifying a request sent from
-the browser.
+Least privilege is enforced by the backend, so an agent cannot expand its
+permissions simply by modifying a request sent from the browser.
 
 ---
 
 ## 11. Output Planning
 
-Citadel determines the required output before execution.
+Citadel determines the required output before execution rather than producing
+unnecessary artifacts.
+
+Examples include code files with a live preview for a calculator, a Python
+source file for a Python calculator, a corrected source file after repair, an
+edited CSV copy, an evidence-backed answer, a structured summary, a table, an
+email, or a technical report.
 
 | Request | Output |
 |---|---|
@@ -529,37 +497,29 @@ Citadel determines the required output before execution.
 | Draft an email | Email |
 | Write a technical report | Structured report |
 
-The system avoids adding unnecessary reports, metrics or recommendations when
-they were not requested.
+The system aims to deliver exactly the requested output rather than adding
+unrelated reports, metrics or recommendations.
 
 ---
 
 ## 12. Verification and Automatic Repair
 
-Generated applications pass through automated verification. Checks include:
+Generated applications pass through automated verification before being
+presented as completed work.
 
-- syntax;
-- JSON validity;
-- JavaScript parsing;
-- HTML structure;
-- dangerous dynamic execution;
-- placeholders;
-- button wiring;
-- element IDs;
-- application behaviour;
-- visibility;
-- layout.
+Documented checks include syntax, JSON validity, JavaScript parsing, HTML
+structure, dangerous dynamic execution, placeholders, button wiring, element
+IDs, application behaviour, visibility and layout.
 
-Known defects can be automatically repaired and verified again.
-
-Generated applications are tested inside a restricted sandbox.
+Known defects can be automatically repaired and verified again. Generated
+applications are tested inside a restricted sandbox.
 
 ---
 
 ## 13. File Editing Engine
 
-Citadel never overwrites the original file when performing supported edits.
-For example:
+Citadel does not overwrite the original file when performing supported edits.
+For example, `transactions.csv` can produce `transactions_edited.csv`.
 
 ```
 transactions.csv
@@ -568,68 +528,56 @@ transactions_edited.csv
 ```
 
 For structured data, the model produces explicit editing operations and the
-backend applies those operations. Supported operations include:
+backend applies those operations.
 
-- rename column;
-- drop columns;
-- add column;
-- set column;
-- replace values;
-- change text case;
-- fill missing values;
-- drop rows;
-- keep rows;
-- remove duplicates;
-- sort;
-- reorder columns;
-- set individual cells.
+Supported operations include renaming columns, dropping columns, adding
+columns, setting columns, replacing values, changing text case, filling
+missing values, dropping or keeping rows, removing duplicates, sorting,
+reordering columns and setting individual cells.
 
-This prevents the AI model from arbitrarily rewriting the entire dataset.
+This design reduces the risk of the model arbitrarily rewriting an entire
+dataset.
 
 ---
 
 ## 14. Security Model
 
-| Layer | Protection |
-|---|---|
-| **Organization isolation** | Separate workspace for each organization |
-| **Work-type scope** | File access restricted to selected work type |
-| **Tool ceilings** | Server-side permission enforcement |
-| **Path safety** | File paths confined to approved workspace locations |
-| **Human approval** | High-impact operations require approval |
-| **Code sandbox** | Generated applications run in a restricted environment |
-| **Isolated previews** | Preview applications are isolated from the workbench |
-| **Output sanitization** | Model-generated Markdown is sanitized before display |
-| **AI isolation** | AI models run through the backend rather than directly in the browser |
-| **Credential protection** | Sensitive configuration remains inside the backend environment |
-| **Audit trail** | Important actions are recorded in an append-only log |
+- **Organization isolation** — Separate workspace for each organization.
+- **Work-type scope** — File access is restricted to the selected work type.
+- **Tool ceilings** — Server-side permission enforcement limits what an agent
+  can execute.
+- **Path safety** — File paths are confined to approved workspace locations.
+- **Human approval** — High-impact operations require explicit approval.
+- **Code sandbox** — Generated applications run in a restricted environment.
+- **Isolated previews** — Preview applications are isolated from the workbench.
+- **Output sanitization** — Model-generated Markdown is sanitized before display.
+- **AI isolation** — AI models are accessed through the backend rather than
+  directly from the browser.
+- **Credential protection** — Sensitive configuration remains inside the
+  backend environment.
+- **Audit trail** — Important actions are recorded in an append-only log.
 
 ---
 
 ## 15. User Interface
 
-The UI contains:
+The workbench UI contains an organization selector, workspace file browser,
+work-type selector, goal input, agent card, activity timeline, result viewer,
+application preview, Control Center, reports and audit log.
 
-- organization selector;
-- workspace file browser;
-- work-type selector;
-- goal input;
-- agent card;
-- activity timeline;
-- result viewer;
-- application preview;
-- Control Center;
-- reports;
-- audit log.
-
-The browser is treated as an untrusted client. Important permissions are
-therefore validated again by the backend.
+The browser is treated as an untrusted client. Important permissions and
+validation checks are performed again by the backend.
 
 The [Walkthrough](#4-walkthrough) shows these areas in screenshots.
 
 ---
 
 ## 16. API Reference
+
+The documented application API includes endpoints for the workbench UI,
+configuration, runtime status, file listing, upload/download/delete
+operations, agent proposal, agent execution, approval, reports, audit records
+and AI runtime status.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -648,13 +596,15 @@ The [Walkthrough](#4-walkthrough) shows these areas in screenshots.
 | GET | `/api/audit` | Read audit records |
 | GET | `/api/models` | AI runtime status |
 
-The API layer communicates with the local AI runtime through the backend.
-
-The browser does not communicate directly with Ollama.
+The API layer communicates with the local AI runtime through the backend. The
+browser does not communicate directly with Ollama.
 
 ---
 
 ## 17. Data and Storage
+
+The documented storage layout separates organization uploads and reports,
+isolated sandbox runs, audit records and demo data.
 
 ```
 storage/
@@ -672,19 +622,21 @@ demo_data/
 └── <organization>/
 ```
 
-Generated applications are stored in isolated sandbox directories.
-
-Temporary sandbox data can be automatically removed according to the
-deployment configuration.
+Generated applications are stored in isolated sandbox directories. Temporary
+sandbox data can be removed according to deployment configuration.
 
 ---
 
 ## 18. Configuration
 
-Citadel's configuration is maintained in the backend environment.
+Citadel's AI configuration is maintained in the backend environment.
 
-The primary AI configuration identifies the local Ollama runtime and the
-models available to Citadel. Example configuration concept:
+The primary configuration identifies the local Ollama runtime and the locally
+installed models available to Citadel.
+
+Conceptually, the deployment uses `OLLAMA_HOST`, `REASONING_MODEL` and
+`VISION_MODEL` configuration values, along with the application port and
+optional backend password.
 
 ```
 OLLAMA_HOST=<local-ollama-service>
@@ -698,18 +650,17 @@ PORT=8000
 The exact model names can be selected according to the organization's
 hardware and deployment requirements.
 
-The AI models are hosted locally through Ollama and are accessed by the
-Citadel backend.
-
-Sensitive configuration is never exposed to the browser.
+Sensitive configuration is not exposed to the browser.
 
 ---
 
 ## 19. Deployment
 
-### Local Docker Deployment
+Citadel can be packaged as a Docker-based application containing the Citadel
+backend and Ollama runtime.
 
-Citadel can be packaged as a Docker-based application. The deployment contains:
+The backend contains FastAPI, the agent engine, file processing, verification
+and audit functionality. Ollama provides the local model runtime.
 
 ```
 Docker Environment
@@ -726,11 +677,11 @@ Docker Environment
     └── Vision Model
 ```
 
-The backend communicates with Ollama through the internal Docker network.
+The backend communicates with Ollama through the internal deployment network.
+The browser communicates only with Citadel.
 
-The browser only communicates with Citadel.
-
-This provides a clear separation between:
+The deployment boundary is therefore: **User Interface → Citadel Backend →
+Ollama → Local AI Models → Organization Data.**
 
 ```
 User Interface
@@ -740,50 +691,46 @@ Citadel Backend
 Ollama
       ↓
 Local AI Models
+      ↓
+Organization Data
 ```
-
-The architecture can therefore be deployed within an organization's controlled
-infrastructure without requiring the application to send confidential files to
-an external AI provider.
 
 ---
 
 ## 20. Demo Scenarios
 
-| Organization / Work Type | Goal | Demonstrates |
-|---|---|---|
-| IT / Code | Create a calculator | Code generation, verification and preview |
-| IT / Code | Fix errors in user_service.py | Automated code repair |
-| Financial / Data | Change transaction signs | Controlled data editing |
-| Financial / Images | Compare receipt total | Local vision analysis |
-| Manufacturing / Multimodal | Analyze inspection package | Document, image and sensor analysis |
-| Construction / Multimodal | Analyze project information | Document and image analysis |
-| Healthcare / Data | Identify overdue assets | Date-aware data analysis |
-| Others / Anything | Explain process vs thread | General-purpose AI response |
+- **IT / Code** — Create a calculator: demonstrates code generation,
+  verification and preview.
+- **IT / Code** — Fix errors in user_service.py: demonstrates automated code
+  repair.
+- **Financial / Data** — Change transaction signs: demonstrates controlled data
+  editing.
+- **Financial / Images** — Compare receipt total: demonstrates local vision
+  analysis.
+- **Manufacturing / Multimodal** — Analyze inspection package: demonstrates
+  document, image and sensor analysis.
+- **Construction / Multimodal** — Analyze project information: demonstrates
+  document and image analysis.
+- **Healthcare / Data** — Identify overdue assets: demonstrates date-aware data
+  analysis.
+- **Others / Anything** — Explain process vs thread: demonstrates a
+  general-purpose AI response.
 
 ---
 
 ## 21. Testing and Results
 
-End-to-end testing covers:
+End-to-end testing covers organization isolation, work-type restrictions,
+file-type validation, agent proposal, code generation, code repair, image
+analysis, multimodal analysis, data editing, approval workflows, application
+preview, sandbox security, audit logging and concurrent execution.
 
-- organization isolation;
-- work-type restrictions;
-- file-type validation;
-- agent proposal;
-- code generation;
-- code repair;
-- image analysis;
-- multimodal analysis;
-- data editing;
-- approval workflows;
-- application preview;
-- sandbox security;
-- audit logging;
-- concurrent execution.
+Testing also verifies that sensitive AI runtime configuration is not exposed
+to the browser.
 
-Testing also verifies that sensitive AI runtime configuration is not exposed to
-the browser.
+The documented results establish that the major workflow components are
+exercised end to end; performance will depend on the deployment hardware and
+selected local models.
 
 ---
 
@@ -791,65 +738,47 @@ the browser.
 
 Citadel was developed iteratively, with each stage tested end to end.
 
-Major development stages included:
+Major development stages included the core workbench, agentic platform,
+self-developed AI orchestration layer, Ollama-based local model integration,
+code generation, structured results, organization isolation, exact output
+planning, file editing, multimodal processing, verification, security
+hardening and Docker deployment.
 
-1. Core workbench
-2. Agentic platform
-3. Self-developed AI model orchestration layer
-4. Ollama-based local model integration
-5. Robust code generation
-6. Structured results
-7. Organization isolation
-8. Exact output planning
-9. File editing
-10. Multimodal processing
-11. Verification
-12. Security hardening
-13. Docker deployment
-
-The AI architecture was designed around local model execution so that the
-application can operate within a controlled backend environment.
+Original engineering contributions are concentrated in the agent framework,
+orchestration and routing layer, policy and permissions, tool execution,
+output planning, verification/repair, file editing, human approval and audit
+workflow.
 
 ---
 
 ## 23. Limitations and Future Work
 
-### Current Limitations
+Current limitations include dependence on deployment hardware, significant
+RAM/GPU requirements for large local models, variation in reasoning and vision
+quality between Ollama models, deeper verification for calculators than
+arbitrary applications, and additional infrastructure requirements for
+high-concurrency workloads.
 
-- Model performance depends on the hardware available to the Docker deployment.
-- Large AI models may require significant RAM or GPU resources.
-- Different Ollama models may produce different levels of reasoning and vision quality.
-- Application verification is deeper for calculators than for arbitrary applications.
-- The current deployment may require additional infrastructure for high-concurrency workloads.
-
-### Planned Improvements
-
-- GPU-optimized local inference;
-- additional locally hosted AI models;
-- user accounts and roles;
-- operator / approver / administrator permissions;
-- tamper-evident audit logs;
-- voice input;
-- organization-specific policy search;
-- PDF and Word result export;
-- improved multimodal reasoning;
-- distributed inference for larger deployments.
+Planned improvements include GPU-optimized local inference, additional locally
+hosted models, user accounts and roles, operator/approver/administrator
+permissions, tamper-evident audit logs, voice input, organization-specific
+policy search, PDF and Word result export, improved multimodal reasoning and
+distributed inference for larger deployments.
 
 ---
 
 ## 24. Codebase Reference
 
-| File | Responsibility |
-|---|---|
-| `agent.py` | Agent designer, output planner, execution loop, tools, verification, approvals and audit |
-| `static/index.html` | Complete single-page UI |
-| `editor.py` | Table, DOCX and text editing |
-| `sectors.py` | Organizations, work types, tools, workflows and goals |
-| `smoke.py` | Sandbox testing and layout verification |
-| `app.py` | FastAPI server and API |
-| `models.py` | Local AI model integration, routing and model availability |
-| `Dockerfile` | Backend container configuration |
-| `docker-compose.yml` | Backend and Ollama service orchestration |
+- **agent.py** — Agent designer, output planner, execution loop, tools,
+  verification, approvals and audit.
+- **static/index.html** — Complete single-page UI.
+- **editor.py** — Table, DOCX and text editing.
+- **sectors.py** — Organizations, work types, tools, workflows and goals.
+- **smoke.py** — Sandbox testing and layout verification.
+- **app.py** — FastAPI server and application API.
+- **models.py** — Local AI model integration, routing and model availability.
+- **Dockerfile** — Backend container configuration.
+- **docker-compose.yml** — Backend and Ollama service orchestration.
 
 ### Technology Stack
 
