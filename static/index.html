@@ -645,8 +645,8 @@ function renderWorkArea(){
   $('goalSection').classList.toggle('hidden', !w);
   $('wsTitle').textContent = w ? `${s.name} · ${w.label}` : `${s.name} workspace`;
   $('fileInput').accept = w && !w.extensions.includes('*') ? w.extensions.join(',') : '';
-  $('dzText').textContent = w ? 'Click to select a folder, or drop a folder / files here' : 'Choose a work type first';
-  $('dzHint').textContent = w ? extText(w) : 'Uploads are tied to a work type';
+  $('dzText').textContent = 'Click to select a folder, or drop a folder / files here';
+  $('dzHint').textContent = w ? extText(w) : 'Any file type · choose a work type to work on them';
   renderFiles();
   if (!w){
     hideErr();
@@ -734,7 +734,7 @@ async function loadFiles(){
 
 // The folder or file the next agent works on ('' = the whole workspace).
 const encPath = p => p.split('/').map(encodeURIComponent).join('/');
-const getFocus = () => (curKey() && S.focus[curKey()]) || '';
+const getFocus = (orgId = S.active) => S.focus[orgId] || '';
 S.focus = {};
 S.open = {};
 
@@ -761,12 +761,12 @@ function renderFiles(){
   const files = (S.files[S.active] || []).filter(f => inType(f.name, w));
   // A selection that no longer exists (deleted, other work type) is dropped.
   const fc = getFocus();
-  if (fc && !files.some(f => f.name === fc || f.name.startsWith(fc + '/'))) delete S.focus[curKey()];
+  if (fc && !(S.files[S.active] || []).some(f => f.name === fc || f.name.startsWith(fc + '/'))) delete S.focus[S.active];
   $('fileCount').textContent = files.length;
   const folders = {}, loose = [];
   for (const f of files) (f.folder ? (folders[f.folder] ||= []) : loose).push(f);
   const names = Object.keys(folders).sort();
-  const hint = w && files.length
+  const hint = files.length
     ? `<div class="text-[9.5px] text-slate-600 px-1 pb-1">Click a folder or file to work on it${getFocus() ? ' · <button onclick="pickFocus(\'\')" class="underline hover:text-slate-300">use whole workspace</button>' : ''}</div>`
     : '';
   $('fileList').innerHTML = files.length === 0
@@ -803,8 +803,7 @@ function renderFocusChip(){
 }
 
 function pickFocus(name){
-  if (!curKey()) { showErr('Choose a work type first.'); return; }
-  const k = curKey();
+  const k = S.active;
   if (!name || S.focus[k] === name) delete S.focus[k]; else S.focus[k] = name;
   // A folder opens when it is selected, so its files are visible.
   if (S.focus[k] && (S.files[S.active] || []).some(f => f.folder === S.focus[k])) S.open[S.active + '/' + S.focus[k]] = true;
@@ -837,7 +836,6 @@ function dzNote(msg){
 async function upload(fileList, folder=''){
   if (!fileList || !fileList.length) return;
   const id = S.active, w = curType();
-  if (!w){ showErr('Choose a work type before uploading files.'); return; }
   hideErr(); dzNote('');
   let files = [...fileList];
   let ignored = 0;
@@ -854,7 +852,7 @@ async function upload(fileList, folder=''){
     if (folder) fd.append('paths', relPath(f));
   }
   if (folder) dzNote(`Uploading ${files.length} file${files.length === 1 ? '' : 's'} from "${folder}"…`);
-  const q = `/api/upload?sector=${enc(id)}&work_type=${enc(w.id)}` + (folder ? `&folder=${enc(folder)}` : '');
+  const q = `/api/upload?sector=${enc(id)}&work_type=${enc(w ? w.id : '')}` + (folder ? `&folder=${enc(folder)}` : '');
   const r = await fetch(q, { method:'POST', body:fd });
   const j = await r.json();
   if (!r.ok){ dzNote(''); showErr(j.detail || 'upload failed'); return; }
@@ -862,13 +860,13 @@ async function upload(fileList, folder=''){
   if (folder && id === S.active){
     // The uploaded folder opens and becomes the agent's target.
     const top = [...new Set(j.saved.filter(n => n.includes('/')).map(n => n.split('/')[0]))];
-    if (top.length === 1 && curKey()){ S.focus[curKey()] = top[0]; S.open[id + '/' + top[0]] = true; }
+    if (top.length === 1){ S.focus[id] = top[0]; S.open[id + '/' + top[0]] = true; }
   }
   if (id === S.active) renderFiles();
   if (folder){
     const skip = (j.skipped || []).length + ignored;
     dzNote(`Folder "${folder}": ${j.saved.length} file${j.saved.length === 1 ? '' : 's'} added`
-      + (skip ? ` · ${skip} skipped (not accepted by ${w.label} or hidden)` : ''));
+      + (skip ? ` · ${skip} skipped (${w ? `not accepted by ${w.label} or ` : ''}hidden)` : ''));
     setTimeout(() => dzNote(''), 8000);
   }
 }
@@ -919,7 +917,6 @@ $('fileInput').addEventListener('change', e => { upload(e.target.files); e.targe
 // Clicking the drop area selects a whole folder (the browser's folder
 // dialog); single files have their own button.
 function openPicker(id){
-  if (!curType()){ showErr('Choose a work type before uploading files.'); return; }
   $(id).click();
 }
 $('folderBtn').addEventListener('click', () => openPicker('folderInput'));
@@ -957,7 +954,7 @@ async function design(){
   try {
     const r = await fetch('/api/propose', {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ goal, sector: o.orgId, work_type: o.typeId, focus: getFocus() })
+      body: JSON.stringify({ goal, sector: o.orgId, work_type: o.typeId, focus: getFocus(o.orgId) })
     });
     const j = await r.json();
     if (!r.ok) throw new Error(j.detail || 'proposal failed');
