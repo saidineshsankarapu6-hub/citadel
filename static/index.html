@@ -120,6 +120,12 @@
         <div id="dzText" class="text-[11px] text-slate-400 font-medium">Drop files or click</div>
         <div id="dzHint" class="text-[9.5px] text-slate-600 mt-1 leading-relaxed">PDF · DOCX · PNG/JPG<br/>CSV · XLSX · code</div>
       </label>
+      <input id="folderInput" type="file" webkitdirectory directory multiple class="hidden" />
+      <button id="folderBtn" type="button"
+              class="mt-1.5 w-full text-[10.5px] font-medium text-slate-400 border border-[#2b3342] rounded-lg py-1.5 hover:border-blue-500/60 hover:text-blue-300 transition">
+        📂 Upload a folder
+      </button>
+      <div id="dzNote" class="hidden text-[9.5px] text-slate-500 mt-1.5 leading-relaxed"></div>
 
       <div id="fileList" class="mt-2.5 space-y-1"></div>
 
@@ -632,7 +638,7 @@ function renderWorkArea(){
   $('goalSection').classList.toggle('hidden', !w);
   $('wsTitle').textContent = w ? `${s.name} · ${w.label}` : `${s.name} workspace`;
   $('fileInput').accept = w && !w.extensions.includes('*') ? w.extensions.join(',') : '';
-  $('dzText').textContent = w ? 'Drop files or click' : 'Choose a work type first';
+  $('dzText').textContent = w ? 'Drop files or a folder, or click' : 'Choose a work type first';
   $('dzHint').textContent = w ? extText(w) : 'Uploads are tied to a work type';
   renderFiles();
   if (!w){
@@ -738,17 +744,82 @@ function renderFiles(){
       </div>`).join('');
 }
 
-async function upload(fileList){
+// Folder uploads: hidden files and tool/build folders are never uploaded.
+const SKIP_DIRS = new Set(['node_modules','__pycache__','.git','.venv','venv','dist','build']);
+const relPath = f => f.relPath || f.webkitRelativePath || f.name;
+const skipPath = p => p.split('/').some((seg, i, a) =>
+  seg.startsWith('.') || (i < a.length - 1 && SKIP_DIRS.has(seg)));
+
+function dzNote(msg){
+  const el = $('dzNote');
+  el.textContent = msg || '';
+  el.classList.toggle('hidden', !msg);
+}
+
+async function upload(fileList, folder=''){
   if (!fileList || !fileList.length) return;
   const id = S.active, w = curType();
   if (!w){ showErr('Choose a work type before uploading files.'); return; }
+  hideErr(); dzNote('');
+  let files = [...fileList];
+  let ignored = 0;
+  if (folder){
+    const n = files.length;
+    files = files.filter(f => !skipPath(relPath(f)));
+    ignored = n - files.length;
+    if (!files.length){ showErr(`Folder "${folder}" has no files to upload.`); return; }
+  }
+  // The workspace is flat, so same-named files from different sub-folders
+  // are kept apart by prefixing their sub-folder name.
+  const batch = new Set();
   const fd = new FormData();
-  for (const f of fileList) fd.append('files', f);
-  const r = await fetch(`/api/upload?sector=${enc(id)}&work_type=${enc(w.id)}`, { method:'POST', body:fd });
+  for (const f of files){
+    let name = f.name;
+    if (folder && batch.has(name)){
+      const parts = relPath(f).split('/').slice(1, -1);
+      name = [...parts, f.name].join('_') || f.name;
+    }
+    batch.add(name);
+    fd.append('files', f, name);
+  }
+  if (folder) dzNote(`Uploading ${files.length} file${files.length === 1 ? '' : 's'} from "${folder}"…`);
+  const q = `/api/upload?sector=${enc(id)}&work_type=${enc(w.id)}` + (folder ? `&folder=${enc(folder)}` : '');
+  const r = await fetch(q, { method:'POST', body:fd });
   const j = await r.json();
-  if (!r.ok){ showErr(j.detail || 'upload failed'); return; }
+  if (!r.ok){ dzNote(''); showErr(j.detail || 'upload failed'); return; }
   S.files[id] = j.files;
   if (id === S.active) renderFiles();
+  if (folder){
+    const skip = (j.skipped || []).length + ignored;
+    dzNote(`Folder "${folder}": ${j.saved.length} file${j.saved.length === 1 ? '' : 's'} added`
+      + (skip ? ` · ${skip} skipped (not accepted by ${w.label} or hidden)` : ''));
+  }
+}
+
+// Walk a dropped folder (drag and drop gives entries, not a flat file list).
+function readEntry(entry, path=''){
+  return new Promise(resolve => {
+    if (entry.isFile){
+      entry.file(f => { f.relPath = path + f.name; resolve([f]); }, () => resolve([]));
+    } else if (entry.isDirectory){
+      const reader = entry.createReader(), out = [];
+      const next = () => reader.readEntries(async ents => {
+        if (!ents.length){ resolve(out); return; }
+        for (const e of ents) out.push(...await readEntry(e, path + entry.name + '/'));
+        next();
+      }, () => resolve(out));
+      next();
+    } else resolve([]);
+  });
+}
+
+async function handleDrop(dt){
+  const entries = [...(dt.items || [])].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  const dirs = entries.filter(e => e.isDirectory);
+  if (!dirs.length){ upload(dt.files); return; }
+  const files = [];
+  for (const e of entries) files.push(...await readEntry(e));
+  upload(files, dirs.length === 1 ? dirs[0].name : `${dirs.length} folders`);
 }
 
 async function delFile(name){
@@ -760,6 +831,15 @@ async function delFile(name){
 }
 
 $('fileInput').addEventListener('change', e => { upload(e.target.files); e.target.value=''; });
+$('folderBtn').addEventListener('click', () => {
+  if (!curType()){ showErr('Choose a work type before uploading files.'); return; }
+  $('folderInput').click();
+});
+$('folderInput').addEventListener('change', e => {
+  const fs = [...e.target.files];
+  const folder = fs.length ? fs[0].webkitRelativePath.split('/')[0] : '';
+  upload(fs, folder || 'folder'); e.target.value='';
+});
 const dz = $('dropzone');
 ['dragenter','dragover'].forEach(ev => dz.addEventListener(ev, e => {
   e.preventDefault(); dz.classList.add('border-blue-500','bg-blue-500/5');
@@ -767,7 +847,7 @@ const dz = $('dropzone');
 ['dragleave','drop'].forEach(ev => dz.addEventListener(ev, e => {
   e.preventDefault(); dz.classList.remove('border-blue-500','bg-blue-500/5');
 }));
-dz.addEventListener('drop', e => upload(e.dataTransfer.files));
+dz.addEventListener('drop', e => handleDrop(e.dataTransfer));
 
 /* ═══════════════════════════ GOAL → AGENT ═══════════════════════════ */
 $('designBtn').addEventListener('click', design);

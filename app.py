@@ -85,24 +85,43 @@ def list_files(sector: str = "it"):
 
 
 @app.post("/api/upload")
-async def upload(sector: str = "it", work_type: str = "",
+async def upload(sector: str = "it", work_type: str = "", folder: str = "",
                  files: list[UploadFile] = File(...)):
+    """Upload files, or a whole folder (folder=<name>).
+
+    A folder usually mixes file types, so files the work type does not accept
+    are skipped and reported instead of failing the whole upload. The
+    workspace is flat: folder files are stored under their own names.
+    """
     sector = sector_key(sector)
     wt = work_type_key(sector, work_type)
+    skipped = []
     if wt:
         exts = work_extensions(wt)
         wrong = [f.filename for f in files if not ext_allowed(f.filename or "", exts)]
-        if wrong:
+        if wrong and not folder:
             raise HTTPException(400, f"{', '.join(wrong)} not allowed for "
                                      f"{WORK_TYPES[wt]['label']}. Accepted: {', '.join(exts)}")
+        skipped = wrong
     saved = []
     for f in files:
+        if f.filename in skipped:
+            continue
         name = Path(f.filename or "unnamed").name
+        if not name or name.startswith("."):
+            skipped.append(f.filename)
+            continue
         dest = core.uploads_dir(sector) / name
         dest.write_bytes(await f.read())
         saved.append(name)
-    core.audit("workspace", "upload", sector=sector, files=saved)
-    return {"saved": saved, "files": core.workspace_files(sector)}
+    if folder and not saved:
+        accepted = ", ".join(work_extensions(wt)) if wt else "supported files"
+        raise HTTPException(400, f"No files in folder '{Path(folder).name}' match "
+                                 f"{WORK_TYPES[wt]['label'] if wt else 'this work type'}. "
+                                 f"Accepted: {accepted}")
+    core.audit("workspace", "upload", sector=sector, files=saved,
+               folder=Path(folder).name if folder else None, skipped=len(skipped))
+    return {"saved": saved, "skipped": skipped, "files": core.workspace_files(sector)}
 
 
 @app.get("/api/files/{name}/download")
