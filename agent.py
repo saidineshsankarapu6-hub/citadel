@@ -38,7 +38,9 @@ import smoke
 from sectors import (WORK_TYPES, get_sector, sector_key, sector_tools, system_prompt,
                      ext_allowed, work_extensions, work_prompt, work_tools, work_type_key)
 
+# Settings: .env in the project, or ~/.citadel/.env to keep secrets out of it.
 load_dotenv()
+load_dotenv(os.path.join(os.path.expanduser("~"), ".citadel", ".env"))
 
 # Every model binding lives in models.py. Nothing here names a vendor model.
 

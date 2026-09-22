@@ -17,7 +17,9 @@ import time
 import httpx
 from dotenv import load_dotenv
 
+# Settings: .env in the project, or ~/.citadel/.env to keep secrets out of it.
 load_dotenv()
+load_dotenv(os.path.join(os.path.expanduser("~"), ".citadel", ".env"))
 
 
 def _pick(*names: str, default: str) -> str:
