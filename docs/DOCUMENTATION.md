@@ -51,8 +51,8 @@ orchestration framework and the Ollama model runtime.*
 ## 1. Overview
 
 Citadel is an agentic AI workbench for organizations that need to work with
-confidential material such as financial statements, inspection packages,
-project documents, equipment records, source code, images and spreadsheets.
+confidential material such as refinery operating logs and permits, financial
+statements, inspection packages, project documents, equipment records, source code, images and spreadsheets.
 
 Instead of operating as a conventional chatbot, Citadel provides a controlled
 AI workbench in which a user selects an organization, selects the work/data
@@ -173,8 +173,8 @@ security checks are enforced server-side.
 
 ### Step 1 — Choose the Organization
 
-The user selects a workspace such as IT / Software, Financial Services,
-Manufacturing, Construction, Healthcare or Others.
+The user selects a workspace such as Oil Refinery, IT / Software, Financial
+Services, Manufacturing, Construction, Healthcare or Others.
 
 ![The organization sidebar](images/organizations.png)
 
@@ -413,20 +413,31 @@ The [Walkthrough](#4-walkthrough) shows these steps in the user interface.
 
 ## 9. Organizations and Work Types
 
-Organizations supported by the documented workflow include IT / Software,
-Financial Services, Manufacturing, Construction, Healthcare and Others.
+Organizations supported by the documented workflow include Oil Refinery,
+IT / Software, Financial Services, Manufacturing, Construction, Healthcare and Others.
 
 Each organization has its own workspace, domain-specific instructions and
 guardrails.
 
 | Organization | Focus |
 |---|---|
+| **Oil Refinery** | Process unit logs, safe operating limits, inspections, permits-to-work and HSE records |
 | **IT / Software** | Build, fix and review software |
 | **Financial Services** | Report analysis and internal review |
 | **Manufacturing** | Inspection packages and specification analysis |
 | **Construction** | Project documents and site information |
 | **Healthcare** | Equipment records and maintenance information |
 | **Others** | General-purpose tasks |
+
+**Oil Refinery** is listed first in the workbench. It supports Documents, Data,
+Images, Multimodal package and Anything; Code is not available. Its demo
+workspace contains a crude distillation unit operating log, the unit's safe
+operating limits, a tank inspection report, a permit register, shift handover
+notes and a pipe corrosion photograph. The refinery agent compares readings
+against documented limits, flags expired or unsigned permits and reports
+inspection results with evidence. It never advises bypassing a safety system
+and never declares equipment safe to operate; every safety-relevant finding is
+presented for a qualified engineer or shift supervisor to verify.
 
 Work types include Code, Documents, Data, Images, Multimodal Package and
 Anything. Work-type restrictions are enforced on the server.
@@ -699,6 +710,10 @@ Organization Data
 
 ## 20. Demo Scenarios
 
+- **Oil Refinery / Data** — Find expired or unsigned permits and close the
+  expired ones: demonstrates date-aware analysis and controlled data editing.
+- **Oil Refinery / Multimodal** — Compare the operating log with safe limits
+  and the pipe photograph: demonstrates integrity-risk analysis with evidence.
 - **IT / Code** — Create a calculator: demonstrates code generation,
   verification and preview.
 - **IT / Code** — Fix errors in user_service.py: demonstrates automated code
