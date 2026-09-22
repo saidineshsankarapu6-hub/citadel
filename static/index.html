@@ -113,18 +113,24 @@
         <span id="fileCount" class="text-[10px] text-slate-600 mono">0</span>
       </div>
 
-      <label id="dropzone"
+      <div id="dropzone" role="button" tabindex="0" title="Click to select a folder"
              class="block border border-dashed border-[#2b3342] rounded-xl p-4 text-center cursor-pointer hover:border-blue-500/60 hover:bg-blue-500/[0.04] transition">
-        <input id="fileInput" type="file" multiple class="hidden" />
-        <div class="text-lg mb-0.5">📁</div>
-        <div id="dzText" class="text-[11px] text-slate-400 font-medium">Drop files or click</div>
+        <div class="text-lg mb-0.5">📂</div>
+        <div id="dzText" class="text-[11px] text-slate-400 font-medium">Click to select a folder, or drop a folder / files here</div>
         <div id="dzHint" class="text-[9.5px] text-slate-600 mt-1 leading-relaxed">PDF · DOCX · PNG/JPG<br/>CSV · XLSX · code</div>
-      </label>
-      <input id="folderInput" type="file" webkitdirectory directory multiple class="hidden" />
-      <button id="folderBtn" type="button"
-              class="mt-1.5 w-full text-[10.5px] font-medium text-slate-400 border border-[#2b3342] rounded-lg py-1.5 hover:border-blue-500/60 hover:text-blue-300 transition">
-        📂 Upload a folder
-      </button>
+      </div>
+      <input id="fileInput" type="file" multiple class="hidden" />
+      <input id="folderInput" type="file" webkitdirectory multiple class="hidden" />
+      <div class="mt-1.5 grid grid-cols-2 gap-1.5">
+        <button id="folderBtn" type="button" style="background:var(--acc)"
+                class="text-[10.5px] font-semibold text-white rounded-lg py-1.5 hover:brightness-110 transition">
+          📂 Select folder
+        </button>
+        <button id="filesBtn" type="button"
+                class="text-[10.5px] font-medium text-slate-400 border border-[#2b3342] rounded-lg py-1.5 hover:border-blue-500/60 hover:text-blue-300 transition">
+          📄 Select files
+        </button>
+      </div>
       <div id="dzNote" class="hidden text-[9.5px] text-slate-500 mt-1.5 leading-relaxed"></div>
 
       <div id="fileList" class="mt-2.5 space-y-1"></div>
@@ -184,6 +190,7 @@
       <div class="flex flex-wrap items-center gap-2 mb-1">
         <h2 id="goalTitle" class="text-slate-100 font-semibold">Give the agent a goal</h2>
         <span id="typeChip" class="text-[11px] font-semibold px-2 py-1 rounded-md" style="color:var(--acc);background:var(--acc-soft)"></span>
+        <span id="focusChip" class="hidden text-[11px] font-medium px-2 py-1 rounded-md border border-[#2b3342] text-slate-300"></span>
         <button onclick="clearType()" class="text-[11px] text-slate-500 hover:text-slate-300 underline underline-offset-2">Change work type</button>
       </div>
       <p class="text-xs text-slate-500 mb-3.5">
@@ -638,7 +645,7 @@ function renderWorkArea(){
   $('goalSection').classList.toggle('hidden', !w);
   $('wsTitle').textContent = w ? `${s.name} · ${w.label}` : `${s.name} workspace`;
   $('fileInput').accept = w && !w.extensions.includes('*') ? w.extensions.join(',') : '';
-  $('dzText').textContent = w ? 'Drop files or a folder, or click' : 'Choose a work type first';
+  $('dzText').textContent = w ? 'Click to select a folder, or drop a folder / files here' : 'Choose a work type first';
   $('dzHint').textContent = w ? extText(w) : 'Uploads are tied to a work type';
   renderFiles();
   if (!w){
@@ -725,23 +732,94 @@ async function loadFiles(){
   if (id === S.active) renderFiles();
 }
 
+// The folder or file the next agent works on ('' = the whole workspace).
+const encPath = p => p.split('/').map(encodeURIComponent).join('/');
+const getFocus = () => (curKey() && S.focus[curKey()]) || '';
+S.focus = {};
+S.open = {};
+
+function fileRow(f, label, indent){
+  const sel = getFocus() === f.name;
+  return `
+      <div class="group flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer transition ${sel ? 'bg-[var(--acc-soft)] ring-1 ring-[var(--acc)]' : 'hover:bg-[#151a23]'}"
+           style="${indent ? 'margin-left:14px' : ''}" data-focus="${esc(f.name)}" onclick="pickFocus(this.dataset.focus)"
+           title="Click to work on this file">
+        <span class="text-[11px]">${KIND_ICON[f.kind]||'📄'}</span>
+        <div class="min-w-0 flex-1">
+          <div class="text-[11px] text-slate-300 truncate" title="${esc(f.name)}">${esc(label)}</div>
+          <div class="text-[9px] text-slate-600 mono">${f.kind} · ${fmtSize(f.size)}</div>
+        </div>
+        <a href="/api/files/${encPath(f.name)}/download?sector=${enc(S.active)}" title="Download" onclick="event.stopPropagation()"
+           class="opacity-0 group-hover:opacity-100 text-slate-600 hover:text-blue-400 text-[11px] leading-none transition">↓</a>
+        <button data-name="${esc(f.name)}" onclick="event.stopPropagation();delFile(this.dataset.name)" title="Delete"
+          class="opacity-0 group-hover:opacity-100 text-slate-600 hover:text-red-400 text-sm leading-none transition">×</button>
+      </div>`;
+}
+
 function renderFiles(){
   const w = curType();
   const files = (S.files[S.active] || []).filter(f => inType(f.name, w));
+  // A selection that no longer exists (deleted, other work type) is dropped.
+  const fc = getFocus();
+  if (fc && !files.some(f => f.name === fc || f.name.startsWith(fc + '/'))) delete S.focus[curKey()];
   $('fileCount').textContent = files.length;
+  const folders = {}, loose = [];
+  for (const f of files) (f.folder ? (folders[f.folder] ||= []) : loose).push(f);
+  const names = Object.keys(folders).sort();
+  const hint = w && files.length
+    ? `<div class="text-[9.5px] text-slate-600 px-1 pb-1">Click a folder or file to work on it${getFocus() ? ' · <button onclick="pickFocus(\'\')" class="underline hover:text-slate-300">use whole workspace</button>' : ''}</div>`
+    : '';
   $('fileList').innerHTML = files.length === 0
     ? `<div class="text-[10px] text-slate-700 text-center py-2">${w ? `no ${esc(w.label.toLowerCase())} files yet` : 'no files in this organization yet'}</div>`
-    : files.map(f => `
-      <div class="group flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-[#151a23] transition">
-        <span class="text-[11px]">${KIND_ICON[f.kind]||'📄'}</span>
+    : hint + names.map(d => {
+        const kids = folders[d], sel = getFocus() === d, open = S.open[S.active + '/' + d];
+        const size = kids.reduce((a, f) => a + f.size, 0);
+        return `
+      <div class="group flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer transition ${sel ? 'bg-[var(--acc-soft)] ring-1 ring-[var(--acc)]' : 'hover:bg-[#151a23]'}"
+           data-focus="${esc(d)}" onclick="pickFocus(this.dataset.focus)" title="Click to work on this folder">
+        <button data-d="${esc(d)}" onclick="event.stopPropagation();toggleFolder(this.dataset.d)"
+          class="text-[9px] text-slate-500 hover:text-slate-200 w-3 leading-none">${open ? '▾' : '▸'}</button>
+        <span class="text-[11px]">${open ? '📂' : '📁'}</span>
         <div class="min-w-0 flex-1">
-          <div class="text-[11px] text-slate-300 truncate" title="${esc(f.name)}">${esc(f.name)}</div>
-          <div class="text-[9px] text-slate-600 mono">${f.kind} · ${fmtSize(f.size)}</div>
+          <div class="text-[11px] text-slate-200 font-medium truncate" title="${esc(d)}">${esc(d)}</div>
+          <div class="text-[9px] text-slate-600 mono">folder · ${kids.length} file${kids.length === 1 ? '' : 's'} · ${fmtSize(size)}</div>
         </div>
-        <a href="/api/files/${enc(f.name)}/download?sector=${enc(S.active)}" title="Download"
-           class="opacity-0 group-hover:opacity-100 text-slate-600 hover:text-blue-400 text-[11px] leading-none transition">↓</a>
-        <button data-name="${esc(f.name)}" onclick="delFile(this.dataset.name)" class="opacity-0 group-hover:opacity-100 text-slate-600 hover:text-red-400 text-sm leading-none transition">×</button>
-      </div>`).join('');
+        <button data-name="${esc(d)}" onclick="event.stopPropagation();delFolder(this.dataset.name)" title="Delete folder"
+          class="opacity-0 group-hover:opacity-100 text-slate-600 hover:text-red-400 text-sm leading-none transition">×</button>
+      </div>` + (open ? kids.map(f => fileRow(f, f.name.slice(d.length + 1), true)).join('') : '');
+      }).join('') + loose.map(f => fileRow(f, f.name, false)).join('');
+  renderFocusChip();
+}
+
+function renderFocusChip(){
+  const fc = getFocus(), el = $('focusChip');
+  if (!el) return;
+  const isDir = fc && (S.files[S.active] || []).some(f => f.name.startsWith(fc + '/'));
+  el.innerHTML = fc
+    ? `${isDir ? '📁' : '📄'} Working on: <b class="text-slate-100">${esc(fc)}</b>
+       <button onclick="pickFocus('')" title="Use the whole workspace" class="ml-1 text-slate-500 hover:text-red-400">×</button>`
+    : '';
+  el.classList.toggle('hidden', !fc);
+}
+
+function pickFocus(name){
+  if (!curKey()) { showErr('Choose a work type first.'); return; }
+  const k = curKey();
+  if (!name || S.focus[k] === name) delete S.focus[k]; else S.focus[k] = name;
+  // A folder opens when it is selected, so its files are visible.
+  if (S.focus[k] && (S.files[S.active] || []).some(f => f.folder === S.focus[k])) S.open[S.active + '/' + S.focus[k]] = true;
+  renderFiles();
+}
+
+function toggleFolder(d){
+  const k = S.active + '/' + d;
+  S.open[k] = !S.open[k];
+  renderFiles();
+}
+
+async function delFolder(name){
+  if (!confirm(`Delete the folder "${name}" and all its files?`)) return;
+  delFile(name);
 }
 
 // Folder uploads: hidden files and tool/build folders are never uploaded.
@@ -769,18 +847,11 @@ async function upload(fileList, folder=''){
     ignored = n - files.length;
     if (!files.length){ showErr(`Folder "${folder}" has no files to upload.`); return; }
   }
-  // The workspace is flat, so same-named files from different sub-folders
-  // are kept apart by prefixing their sub-folder name.
-  const batch = new Set();
+  // Folders keep their structure in the workspace (folder/sub/file.ext).
   const fd = new FormData();
   for (const f of files){
-    let name = f.name;
-    if (folder && batch.has(name)){
-      const parts = relPath(f).split('/').slice(1, -1);
-      name = [...parts, f.name].join('_') || f.name;
-    }
-    batch.add(name);
-    fd.append('files', f, name);
+    fd.append('files', f, f.name);
+    if (folder) fd.append('paths', relPath(f));
   }
   if (folder) dzNote(`Uploading ${files.length} file${files.length === 1 ? '' : 's'} from "${folder}"…`);
   const q = `/api/upload?sector=${enc(id)}&work_type=${enc(w.id)}` + (folder ? `&folder=${enc(folder)}` : '');
@@ -788,11 +859,17 @@ async function upload(fileList, folder=''){
   const j = await r.json();
   if (!r.ok){ dzNote(''); showErr(j.detail || 'upload failed'); return; }
   S.files[id] = j.files;
+  if (folder && id === S.active){
+    // The uploaded folder opens and becomes the agent's target.
+    const top = [...new Set(j.saved.filter(n => n.includes('/')).map(n => n.split('/')[0]))];
+    if (top.length === 1 && curKey()){ S.focus[curKey()] = top[0]; S.open[id + '/' + top[0]] = true; }
+  }
   if (id === S.active) renderFiles();
   if (folder){
     const skip = (j.skipped || []).length + ignored;
     dzNote(`Folder "${folder}": ${j.saved.length} file${j.saved.length === 1 ? '' : 's'} added`
       + (skip ? ` · ${skip} skipped (not accepted by ${w.label} or hidden)` : ''));
+    setTimeout(() => dzNote(''), 8000);
   }
 }
 
@@ -800,7 +877,7 @@ async function upload(fileList, folder=''){
 function readEntry(entry, path=''){
   return new Promise(resolve => {
     if (entry.isFile){
-      entry.file(f => { f.relPath = path + f.name; resolve([f]); }, () => resolve([]));
+      entry.file(f => { try { Object.defineProperty(f, 'relPath', { value: path + f.name }); } catch {} resolve([f]); }, () => resolve([]));
     } else if (entry.isDirectory){
       const reader = entry.createReader(), out = [];
       const next = () => reader.readEntries(async ents => {
@@ -822,24 +899,36 @@ async function handleDrop(dt){
   upload(files, dirs.length === 1 ? dirs[0].name : `${dirs.length} folders`);
 }
 
+// Folder picker: the browser gives "folder/sub/file" paths.
+function pickFolder(e){
+  const fs = [...e.target.files];
+  const folder = fs.length ? (fs[0].webkitRelativePath || '').split('/')[0] : '';
+  upload(fs, folder || 'folder');
+  e.target.value = '';
+}
+
 async function delFile(name){
   const id = S.active;
-  const r = await fetch(`/api/files/${enc(name)}?sector=${enc(id)}`, { method:'DELETE' });
+  const r = await fetch(`/api/files/${encPath(name)}?sector=${enc(id)}`, { method:'DELETE' });
   if (!r.ok) return;
   S.files[id] = (await r.json()).files;
   if (id === S.active) renderFiles();
 }
 
 $('fileInput').addEventListener('change', e => { upload(e.target.files); e.target.value=''; });
-$('folderBtn').addEventListener('click', () => {
+// Clicking the drop area selects a whole folder (the browser's folder
+// dialog); single files have their own button.
+function openPicker(id){
   if (!curType()){ showErr('Choose a work type before uploading files.'); return; }
-  $('folderInput').click();
+  $(id).click();
+}
+$('folderBtn').addEventListener('click', () => openPicker('folderInput'));
+$('filesBtn').addEventListener('click', () => openPicker('fileInput'));
+$('dropzone').addEventListener('click', () => openPicker('folderInput'));
+$('dropzone').addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); openPicker('folderInput'); }
 });
-$('folderInput').addEventListener('change', e => {
-  const fs = [...e.target.files];
-  const folder = fs.length ? fs[0].webkitRelativePath.split('/')[0] : '';
-  upload(fs, folder || 'folder'); e.target.value='';
-});
+$('folderInput').addEventListener('change', pickFolder);
 const dz = $('dropzone');
 ['dragenter','dragover'].forEach(ev => dz.addEventListener(ev, e => {
   e.preventDefault(); dz.classList.add('border-blue-500','bg-blue-500/5');
@@ -868,7 +957,7 @@ async function design(){
   try {
     const r = await fetch('/api/propose', {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ goal, sector: o.orgId, work_type: o.typeId })
+      body: JSON.stringify({ goal, sector: o.orgId, work_type: o.typeId, focus: getFocus() })
     });
     const j = await r.json();
     if (!r.ok) throw new Error(j.detail || 'proposal failed');

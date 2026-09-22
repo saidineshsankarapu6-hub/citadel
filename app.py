@@ -10,9 +10,10 @@ import base64
 import json
 import os
 import secrets
+import shutil
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -55,6 +56,7 @@ class ProposeIn(BaseModel):
     goal: str
     sector: str = "it"
     work_type: str = ""
+    focus: str = ""          # selected folder or file, '' for the whole workspace
 
 
 class RunIn(BaseModel):
@@ -86,12 +88,12 @@ def list_files(sector: str = "it"):
 
 @app.post("/api/upload")
 async def upload(sector: str = "it", work_type: str = "", folder: str = "",
-                 files: list[UploadFile] = File(...)):
-    """Upload files, or a whole folder (folder=<name>).
+                 files: list[UploadFile] = File(...), paths: list[str] = Form([])):
+    """Upload files, or a whole folder (folder=<name>, paths=<relative paths>).
 
-    A folder usually mixes file types, so files the work type does not accept
-    are skipped and reported instead of failing the whole upload. The
-    workspace is flat: folder files are stored under their own names.
+    A folder keeps its structure in the workspace, so it can be selected and
+    worked on as one unit. A folder usually mixes file types, so files the work
+    type does not accept are skipped and reported instead of failing the upload.
     """
     sector = sector_key(sector)
     wt = work_type_key(sector, work_type)
@@ -104,14 +106,24 @@ async def upload(sector: str = "it", work_type: str = "", folder: str = "",
                                      f"{WORK_TYPES[wt]['label']}. Accepted: {', '.join(exts)}")
         skipped = wrong
     saved = []
-    for f in files:
+    base = core.uploads_dir(sector)
+    for i, f in enumerate(files):
         if f.filename in skipped:
             continue
-        name = Path(f.filename or "unnamed").name
+        rel = core.clean_relpath(paths[i]) if folder and i < len(paths) else ""
+        name = rel or Path(f.filename or "unnamed").name
         if not name or name.startswith("."):
             skipped.append(f.filename)
             continue
-        dest = core.uploads_dir(sector) / name
+        try:
+            dest = core._safe(base, name)
+        except ValueError:
+            skipped.append(f.filename)
+            continue
+        if dest.is_dir():
+            skipped.append(f.filename)
+            continue
+        dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(await f.read())
         saved.append(name)
     if folder and not saved:
@@ -124,21 +136,32 @@ async def upload(sector: str = "it", work_type: str = "", folder: str = "",
     return {"saved": saved, "skipped": skipped, "files": core.workspace_files(sector)}
 
 
-@app.get("/api/files/{name}/download")
+@app.get("/api/files/{name:path}/download")
 def download_file(name: str, sector: str = "it"):
-    path = core.uploads_dir(sector_key(sector)) / Path(name).name
+    path = core._safe(core.uploads_dir(sector_key(sector)), core.clean_relpath(name) or "_")
     if not path.is_file():
         raise HTTPException(404, "not found")
     return FileResponse(path, filename=path.name)
 
 
-@app.delete("/api/files/{name}")
+@app.delete("/api/files/{name:path}")
 def remove_file(name: str, sector: str = "it"):
+    """Delete a file, or a whole uploaded folder."""
     sector = sector_key(sector)
-    path = core.uploads_dir(sector) / Path(name).name
-    if not path.exists():
+    base = core.uploads_dir(sector)
+    rel = core.clean_relpath(name)
+    path = core._safe(base, rel or "_")
+    if not rel or not path.exists() or path == base.resolve():
         raise HTTPException(404, "not found")
-    path.unlink()
+    if path.is_dir():
+        shutil.rmtree(path)
+    else:
+        path.unlink()
+        # an emptied sub-folder is removed with its last file
+        parent = path.parent
+        while parent != base.resolve() and not any(parent.iterdir()):
+            parent.rmdir()
+            parent = parent.parent
     core.audit("workspace", "manual_delete", sector=sector, file=name)
     return {"files": core.workspace_files(sector)}
 
@@ -149,7 +172,8 @@ async def propose(body: ProposeIn):
     if not body.goal.strip():
         raise HTTPException(400, "goal is required")
     try:
-        return await core.propose_agent(body.goal.strip(), body.sector, body.work_type)
+        return await core.propose_agent(body.goal.strip(), body.sector, body.work_type,
+                                        body.focus)
     except core.WorkTypeError as exc:
         raise HTTPException(400, str(exc))
     except core.LLMError as exc:

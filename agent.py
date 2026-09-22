@@ -148,18 +148,75 @@ def _safe(base: Path, name: str) -> Path:
     return p
 
 
+def clean_relpath(name: str) -> str:
+    """A relative workspace path from untrusted input: forward slashes, no
+    empty, '.', '..' or hidden segments. Returns '' when nothing is left."""
+    parts = [p for p in str(name or "").replace("\\", "/").split("/")
+             if p and p not in (".", "..") and not p.startswith(".")]
+    return "/".join(parts)
+
+
+def _within(path: Path, base: Path) -> bool:
+    return path == base or base in path.parents
+
+
+def resolve_focus(sector: str, focus: str) -> str:
+    """The selected folder or file, if it really exists in this workspace."""
+    focus = clean_relpath(focus)
+    if not focus:
+        return ""
+    try:
+        p = _safe(uploads_dir(sector), focus)
+    except ValueError:
+        return ""
+    return focus if p.exists() else ""
+
+
+def _ws(sector: str, filename: str, focus: str = "") -> Path:
+    """Resolve a filename the agent passed to a file in the workspace.
+
+    Files uploaded inside folders live at 'folder/sub/name.ext'. Engines often
+    pass just the base name, so it is looked up inside the selected folder and
+    then across the workspace when that is unambiguous. When the operator
+    selected a folder or file, nothing outside it can be touched.
+    """
+    base = uploads_dir(sector).resolve()
+    name = clean_relpath(filename) or str(filename or "")
+    focus = clean_relpath(focus)
+    cands = [name]
+    if focus:
+        cands.insert(0, f"{focus}/{name}")
+    path = None
+    for c in cands:
+        p = _safe(base, c)
+        if p.is_file():
+            path = p
+            break
+    if path is None:
+        base_name = Path(name).name
+        hits = [f["name"] for f in workspace_files(sector)
+                if Path(f["name"]).name == base_name
+                and (not focus or f["name"] == focus or f["name"].startswith(focus + "/"))]
+        path = _safe(base, hits[0]) if len(hits) == 1 else _safe(base, name)
+    if focus and path.exists() and not _within(path, _safe(base, focus)):
+        raise ValueError(f"'{filename}' is outside the selected target '{focus}'")
+    return path
+
+
 def workspace_files(sector: str) -> list:
     out = []
-    for p in sorted(uploads_dir(sector).iterdir()):
-        if not p.is_file() or p.name == ".gitkeep":
+    base = uploads_dir(sector)
+    for p in sorted(base.rglob("*")):
+        rel = p.relative_to(base).as_posix()
+        if not p.is_file() or p.name == ".gitkeep" or rel != clean_relpath(rel):
             continue
         ext = p.suffix.lower()
         kind = ("image" if ext in IMAGE_EXT else
                 "data" if ext in DATA_EXT else
                 "code" if ext in {".py", ".js", ".ts", ".jsx", ".tsx", ".java", ".go", ".rs", ".c", ".cpp", ".cs", ".sql"} else
                 "document")
-        out.append({"name": p.name, "kind": kind, "size": p.stat().st_size,
-                    "ext": ext.lstrip(".")})
+        out.append({"name": rel, "kind": kind, "size": p.stat().st_size,
+                    "ext": ext.lstrip("."), "folder": rel.split("/")[0] if "/" in rel else ""})
     return out
 
 
@@ -292,10 +349,17 @@ def _strip_reasoning(text: str) -> str:
 # --------------------------------------------------------------------------
 # Tool implementations — all local, all synchronous unless they need the model
 # --------------------------------------------------------------------------
-def tool_list_workspace_files(_sector: str = "it", _exts: list | None = None, **_) -> str:
+def tool_list_workspace_files(_sector: str = "it", _exts: list | None = None,
+                              _focus: str = "", **_) -> str:
     files = workspace_files(_sector)
     if _exts:
         files = [f for f in files if ext_allowed(f["name"], _exts)]
+    if _focus:
+        files = [f for f in files if f["name"] == _focus or f["name"].startswith(_focus + "/")]
+        if not files:
+            return f"The selected target '{_focus}' has no files for this work type."
+        return f"Files in the selected target '{_focus}':\n" + "\n".join(
+            f"- {f['name']}  ({f['kind']}, {f['size']:,} bytes)" for f in files)
     if not files:
         return "The workspace is empty. No files have been uploaded."
     return "Files in the organization workspace:\n" + "\n".join(
@@ -303,7 +367,7 @@ def tool_list_workspace_files(_sector: str = "it", _exts: list | None = None, **
 
 
 def tool_read_document(filename: str, _sector: str = "it", **_) -> str:
-    path = _safe(uploads_dir(_sector), filename)
+    path = _ws(_sector, filename, _.get("_focus", ""))
     if not path.exists():
         return f"ERROR: '{filename}' is not in the workspace. Call list_workspace_files first."
     ext = path.suffix.lower()
@@ -350,7 +414,7 @@ def tool_read_document(filename: str, _sector: str = "it", **_) -> str:
 
 async def tool_analyze_image(filename: str, question: str = "Describe this image in detail.",
                              _sector: str = "it", **_) -> str:
-    path = _safe(uploads_dir(_sector), filename)
+    path = _ws(_sector, filename, _.get("_focus", ""))
     if not path.exists():
         return f"ERROR: '{filename}' is not in the workspace."
     if path.suffix.lower() not in IMAGE_EXT:
@@ -372,7 +436,7 @@ async def tool_analyze_image(filename: str, question: str = "Describe this image
 
 
 def tool_analyze_data(filename: str, _sector: str = "it", **_) -> str:
-    path = _safe(uploads_dir(_sector), filename)
+    path = _ws(_sector, filename, _.get("_focus", ""))
     if not path.exists():
         return f"ERROR: '{filename}' is not in the workspace."
     try:
@@ -541,7 +605,7 @@ async def tool_fix_code(filename: str, _run_id: str = "", _sector: str = "it",
     Correct a code file from the workspace. The fixed file goes to the sandbox;
     the operator's original upload is never modified.
     """
-    src = _safe(uploads_dir(_sector), filename)
+    src = _ws(_sector, filename, _.get("_focus", ""))
     if not src.exists():
         return f"ERROR: '{filename}' is not in the workspace. Call list_workspace_files first."
     if src.suffix.lower() not in TEXT_EXT:
@@ -600,7 +664,7 @@ async def tool_edit_file(filename: str, instructions: str = "", _run_id: str = "
     Edit a workspace file as the operator asked. The edited copy is saved next
     to the original, which is never modified.
     """
-    src = _safe(uploads_dir(_sector), filename)
+    src = _ws(_sector, filename, _.get("_focus", ""))
     if not src.exists():
         return f"ERROR: '{filename}' is not in the workspace. Call list_workspace_files first."
     try:
@@ -609,6 +673,9 @@ async def tool_edit_file(filename: str, instructions: str = "", _run_id: str = "
         return f"ERROR: {exc}"
     except Exception as exc:        # unreadable spreadsheet, corrupt docx, engine failure
         return f"ERROR: could not edit '{filename}' ({type(exc).__name__}: {exc})"
+    # Keep the edited copy's folder in its name so it can be downloaded.
+    info["output_name"] = (src.parent / info["output_name"]).relative_to(
+        uploads_dir(_sector).resolve()).as_posix()
     info.update(source=filename, sector=_sector)
     _EDITS.setdefault(_run_id, []).append(info)
     return (f"Edited copy saved to the workspace as '{info['output_name']}' "
@@ -863,7 +930,7 @@ def tool_generate_report(title: str, markdown: str, _run_id: str = "",
 
 
 def tool_delete_file(filename: str, _sector: str = "it", **_) -> str:
-    path = _safe(uploads_dir(_sector), filename)
+    path = _ws(_sector, filename, _.get("_focus", ""))
     if not path.exists():
         return f"ERROR: '{filename}' does not exist."
     path.unlink()
@@ -1192,7 +1259,8 @@ Rules:
 """
 
 
-async def propose_agent(goal: str, sector: str, work_type: str | None = None) -> dict:
+async def propose_agent(goal: str, sector: str, work_type: str | None = None,
+                        focus: str = "") -> dict:
     sector = sector_key(sector)
     prof = get_sector(sector)
     wt = work_type_key(sector, work_type)
@@ -1209,12 +1277,22 @@ async def propose_agent(goal: str, sector: str, work_type: str | None = None) ->
             "Coding is only available in the IT / Software and Others organizations.")
     exts = work_extensions(wt)
     files = [f for f in workspace_files(sector) if ext_allowed(f["name"], exts)]
+    focus = resolve_focus(sector, focus)
+    if focus:
+        files = [f for f in files if f["name"] == focus or f["name"].startswith(focus + "/")]
+        if not files:
+            raise WorkTypeError(f"'{focus}' has no files that {WORK_TYPES[wt]['label']} can work with.")
+        goal_for_prompt = (f"{goal}\n\n(The operator selected the "
+                           f"{'folder' if (uploads_dir(sector) / focus).is_dir() else 'file'} "
+                           f"'{focus}'. Work only on it.)")
+    else:
+        goal_for_prompt = goal
     file_txt = "\n".join(f"- {f['name']} ({f['kind']})" for f in files) or "- (workspace is empty)"
     tool_txt = "\n".join(f"- {n}: {TOOLS[n]['desc']}" for n in ceiling)
 
     prompt = PROPOSE_PROMPT.format(sector_name=f"{prof['name']} / {WORK_TYPES[wt]['label']}",
                                    files=file_txt,
-                                   tools=tool_txt, goal=goal)
+                                   tools=tool_txt, goal=goal_for_prompt)
     data = await llm([{"role": "user", "content": prompt}], temperature=0.3, json_mode=True)
     raw = data["choices"][0]["message"]["content"]
     try:
@@ -1282,6 +1360,7 @@ async def propose_agent(goal: str, sector: str, work_type: str | None = None) ->
         "restricted": spec.get("restricted") or ["Send data to external systems"],
         "plan": plan,
         "output": out,
+        "focus": focus,
     }
 
 
@@ -1626,6 +1705,10 @@ async def run_agent(spec: dict, max_steps: int = 14):
         return
     ceiling = set(work_tools(sector, wt))
     exts = work_extensions(wt)
+    focus = resolve_focus(sector, spec.get("focus", ""))
+    focus_files = [f["name"] for f in workspace_files(sector)
+                   if ext_allowed(f["name"], exts)
+                   and (f["name"] == focus or f["name"].startswith(focus + "/"))] if focus else []
     allowed = [t["name"] for t in spec.get("tools", [])
                if isinstance(t, dict) and t.get("name") in ceiling and t.get("name") in TOOLS]
     allowed_set = set(allowed)
@@ -1690,6 +1773,11 @@ async def run_agent(spec: dict, max_steps: int = 14):
             f"is blocked by the organization's permission policy.\n"
             f"{work_prompt(wt)}\n"
             f"OUTPUT CONTRACT: {contract}\n"
+            + (f"SELECTED TARGET: the operator selected "
+               f"{'the folder' if len(focus_files) != 1 or focus_files[0] != focus else 'the file'} "
+               f"'{focus}'. Work only on these files and refer to them by these names:\n"
+               + "\n".join(f"- {n}" for n in focus_files[:200]) + "\n" if focus else "")
+            +
             f"Work through the plan with tool calls. When you are finished, reply "
             f"without further tool calls."},
         {"role": "user", "content": goal},
@@ -1854,6 +1942,7 @@ async def run_agent(spec: dict, max_steps: int = 14):
                     kwargs["_sector"] = sector
                     kwargs["_goal"] = goal
                     kwargs["_exts"] = exts
+                    kwargs["_focus"] = focus
                     result = await fn(**kwargs) if asyncio.iscoroutinefunction(fn) else fn(**kwargs)
                     result = str(result)
                     ok = not result.startswith("ERROR")
